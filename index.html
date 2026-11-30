@@ -117,12 +117,13 @@
         <input id="search" class="grow" placeholder="商品名で検索">
       </div>
 
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:12px"><button id="orderFilterBtn" class="secondary small" type="button" aria-pressed="false">📋 発注リストを表示</button><span id="orderCount" class="muted"></span></div>
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:12px"><button id="orderFilterBtn" class="secondary small" type="button" aria-pressed="false">📋 発注リストを表示</button><button id="bulkOrderBtn" class="primary small" type="button">📦 一括発注</button><span id="orderCount" class="muted"></span></div>
       <div id="items"></div>
     </div>
   </section>
 </main>
 
+<dialog id="bulkOrder" style="max-height:85dvh;overflow:auto"><div class="dialog-inner"><h2 style="margin-top:0">📦 一括発注</h2><p class="muted">商品・数量・単位を確認してLINEで共有してください。</p><label><input id="orderAll" type="checkbox" style="width:auto"> 全商品も表示</label><div id="orderRows"></div><label for="orderPreview">発注文章</label><textarea id="orderPreview" readonly style="width:100%;min-height:110px;font-size:16px"></textarea><div class="row" style="flex-wrap:wrap;margin-top:12px"><button id="orderLine" style="background:#06c755;color:white">LINEで共有</button><button id="orderCopy" class="secondary">コピー</button><button id="orderClose" class="secondary">閉じる</button></div><p class="muted" id="orderNotice">共有後、LINEで送信先を選択してください。在庫数は変わりません。</p></div></dialog>
 <dialog id="editor">
   <div class="dialog-inner">
     <h2 id="editorTitle" style="margin-top:0">商品を追加</h2>
@@ -258,6 +259,42 @@
     `).join("");
   }
 
+  let orderDraft=[];
+  function orderText(){
+    const selected=orderDraft.filter(x=>x.checked);
+    if(!selected.length || selected.some(x=>!Number.isSafeInteger(x.count)||x.count<1)) return "";
+    return selected.map(x=>x.name+x.count+x.unit).join("\n")+"\nお願いします";
+  }
+  function updateOrderPreview(){
+    const message=orderText();
+    $("orderPreview").value=message;
+    $("orderLine").disabled=$("orderCopy").disabled=!message;
+  }
+  function renderOrderRows(){
+    const rows=$("orderRows"); rows.replaceChildren();
+    for(const x of orderDraft.filter(x=>$("orderAll").checked||x.low||x.checked)){
+      const row=document.createElement("div");row.style.cssText="border-bottom:1px solid #e5e7eb;padding:10px 0";
+      const label=document.createElement("label");const check=document.createElement("input");check.type="checkbox";check.style.width="auto";check.checked=x.checked;label.append(check,document.createTextNode(" "+x.name+"（在庫 "+x.stock+"本）"));row.append(label);
+      const controls=document.createElement("div");controls.className="row";
+      const count=document.createElement("input");count.type="number";count.min="1";count.step="1";count.value=String(x.count);count.setAttribute("aria-label",x.name+"の発注数量");
+      const unit=document.createElement("select");unit.style.cssText="font-size:16px;padding:12px;border:1px solid #cbd5e1;border-radius:12px";unit.setAttribute("aria-label",x.name+"の単位");
+      for(const value of ["本","ケース"]){const opt=document.createElement("option");opt.value=opt.textContent=value;unit.append(opt);}unit.value=x.unit;
+      check.onchange=()=>{x.checked=check.checked;updateOrderPreview();};
+      count.oninput=()=>{x.count=count.valueAsNumber;updateOrderPreview();};
+      unit.onchange=()=>{x.unit=unit.value;updateOrderPreview();};
+      controls.append(count,unit);row.append(controls);rows.append(row);
+    }
+    updateOrderPreview();
+  }
+  $("bulkOrderBtn").addEventListener("click",()=>{
+    orderDraft=inventory.map(x=>{const stock=Number(x.quantity??0),min=Number(minimumForName(x.name)??x.minQuantity??3);return {name:String(x.name),stock,low:stock<=min,checked:stock<=min,count:Math.max(1,min-stock),unit:"本"};});
+    $("orderAll").checked=false;renderOrderRows();$("bulkOrder").showModal();
+  });
+  $("orderAll").onchange=renderOrderRows;
+  $("orderClose").onclick=()=>$("bulkOrder").close();
+  $("orderLine").onclick=()=>{const message=orderText();if(message)location.href="https://line.me/R/share?text="+encodeURIComponent(message);};
+  $("orderCopy").onclick=async()=>{const message=orderText();if(!message)return;try{await navigator.clipboard.writeText(message);alert("発注文章をコピーしました。");}catch{ $("orderPreview").select();alert("文章を選択しました。手動でコピーしてください。");}};
+  auth.onAuthStateChanged(user=>{if(!user&&$("bulkOrder").open){$("bulkOrder").close();orderDraft=[];$("orderRows").replaceChildren();$("orderPreview").value="";}});
   $("search").addEventListener("input", renderItems);
   $("orderFilterBtn").addEventListener("click",()=>{showOrderOnly=!showOrderOnly;renderItems();});
 
