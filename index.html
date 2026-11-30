@@ -123,7 +123,7 @@
   </section>
 </main>
 
-<dialog id="bulkOrder" style="max-height:85dvh;overflow:auto"><div class="dialog-inner"><h2 style="margin-top:0">📦 一括発注</h2><p class="muted">商品・数量・単位を確認してLINEで共有してください。</p><label><input id="orderAll" type="checkbox" style="width:auto"> 全商品も表示</label><div id="orderRows"></div><label for="orderPreview">発注文章</label><textarea id="orderPreview" readonly style="width:100%;min-height:110px;font-size:16px"></textarea><div class="row" style="flex-wrap:wrap;margin-top:12px"><button id="orderLine" style="background:#06c755;color:white">LINEで共有</button><button id="orderCopy" class="secondary">コピー</button><button id="orderClose" class="secondary">閉じる</button></div><p class="muted" id="orderNotice">共有後、LINEで送信先を選択してください。在庫数は変わりません。</p></div></dialog>
+<dialog id="bulkOrder" style="max-height:85dvh;overflow:auto"><div class="dialog-inner"><h2 style="margin-top:0">📦 一括発注</h2><p class="muted">商品・数量・単位を確認してLINEで共有してください。</p><label><input id="orderAll" type="checkbox" style="width:auto"> 全商品も表示</label><div id="orderRows"></div><label for="orderPreview">発注文章</label><textarea id="orderPreview" readonly style="width:100%;min-height:110px;font-size:16px"></textarea><div class="row" style="flex-wrap:wrap;margin-top:12px"><button id="orderLine" style="background:#06c755;color:white">LINEで共有</button><button id="orderCopy" class="secondary">コピー</button><button id="orderMark" class="primary">選択商品を発注済みにする</button><button id="orderClose" class="secondary">閉じる</button></div><p class="muted" id="orderNotice">共有後、LINEで送信先を選択してください。在庫数は変わりません。</p></div></dialog>
 <dialog id="editor">
   <div class="dialog-inner">
     <h2 id="editorTitle" style="margin-top:0">商品を追加</h2>
@@ -232,7 +232,7 @@
 
   function renderItems(){
     const term = $("search").value.trim().toLowerCase();
-    const needsOrder = x => Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3);
+    const needsOrder = x => !x.pendingOrder && Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3);
     const orderCount = inventory.filter(needsOrder).length;
     $("orderCount").textContent = "発注対象："+orderCount+"商品";
     $("orderFilterBtn").textContent = showOrderOnly ? "📦 全商品を表示" : "📋 発注リストを表示";
@@ -247,11 +247,14 @@
       <div class="item ${Number(x.quantity ?? 0) === 0 || Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3) ? "low-stock" : ""}">
         <div>
           <div class="name">${escapeHtml(x.name)}</div>
+          ${x.pendingOrder?'<div class="badge" style="background:#dcfce7;color:#166534">発注済み '+escapeHtml(x.pendingOrder.count)+escapeHtml(x.pendingOrder.unit)+' '+escapeHtml(x.pendingOrder.at?.toDate?.().toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})||"")+'</div>':""}
           <div class="qty">最低在庫数：${Number(minimumForName(x.name) ?? x.minQuantity ?? 3)}本</div>
           ${Number(x.quantity ?? 0) === 0 ? '<div class="stock-warning">⚠️ 在庫切れ</div>' : Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3) ? '<div class="stock-warning">⚠️ 最低在庫数以下</div>' : ""}
         </div>
         <div class="actions">
           <div class="stepper"><button class="secondary" data-step="-1" data-id="${x.id}" aria-label="1個減らす" ${Number(x.quantity ?? 0) <= 0 ? "disabled" : ""}>−</button><strong>${Number(x.quantity ?? 0)}</strong><button class="primary" data-step="1" data-id="${x.id}" aria-label="1個増やす">＋</button></div>
+          <button class="secondary small" data-order-status="${x.id}">${x.pendingOrder?"入荷済み":"発注済みにする"}</button>
+          ${x.pendingOrder?'<button class="secondary small" data-order-cancel="'+escapeHtml(x.id)+'">発注取消</button>':""}
           <button class="secondary small" data-edit="${x.id}">編集</button>
           <button class="danger small" data-delete="${x.id}">削除</button>
         </div>
@@ -268,7 +271,7 @@
   function updateOrderPreview(){
     const message=orderText();
     $("orderPreview").value=message;
-    $("orderLine").disabled=$("orderCopy").disabled=!message;
+    $("orderLine").disabled=$("orderCopy").disabled=$("orderMark").disabled=!message;
   }
   function renderOrderRows(){
     const rows=$("orderRows"); rows.replaceChildren();
@@ -287,10 +290,23 @@
     updateOrderPreview();
   }
   $("bulkOrderBtn").addEventListener("click",()=>{
-    orderDraft=inventory.map(x=>{const stock=Number(x.quantity??0),min=Number(minimumForName(x.name)??x.minQuantity??3);return {name:String(x.name),stock,low:stock<=min,checked:stock<=min,count:Math.max(1,min-stock),unit:"本"};});
+    orderDraft=inventory.filter(x=>!x.pendingOrder).map(x=>{const stock=Number(x.quantity??0),min=Number(minimumForName(x.name)??x.minQuantity??3);return {id:x.id,name:String(x.name),stock,low:stock<=min,checked:stock<=min,count:Math.max(1,min-stock),unit:"本"};});
     $("orderAll").checked=false;renderOrderRows();$("bulkOrder").showModal();
   });
   $("orderAll").onchange=renderOrderRows;
+  $("orderMark").onclick=async()=>{
+    if(!orderText()||!confirm("LINEで発注を送信しましたか？ 選択商品を発注済みにします。"))return;
+    const selected=orderDraft.filter(x=>x.checked);const button=$("orderMark");button.disabled=true;
+    try{
+      await runTransaction(db,async t=>{
+        const refs=selected.map(x=>doc(db,"inventory",x.id));
+        const snaps=await Promise.all(refs.map(ref=>t.get(ref)));
+        if(snaps.some(s=>!s.exists()||s.data().pendingOrder))throw Error("既に発注済みの商品、または削除された商品があります。画面を開き直してください。");
+        selected.forEach((x,i)=>t.update(refs[i],{pendingOrder:{count:x.count,unit:x.unit,at:serverTimestamp()}}));
+      });
+      $("bulkOrder").close();alert("発注済みに登録しました。");
+    }catch(err){alert("登録できませんでした："+err.message);}finally{updateOrderPreview();}
+  };
   $("orderClose").onclick=()=>$("bulkOrder").close();
   $("orderLine").onclick=()=>{const message=orderText();if(message)location.href="https://line.me/R/share?text="+encodeURIComponent(message);};
   $("orderCopy").onclick=async()=>{const message=orderText();if(!message)return;try{await navigator.clipboard.writeText(message);alert("発注文章をコピーしました。");}catch{ $("orderPreview").select();alert("文章を選択しました。手動でコピーしてください。");}};
@@ -299,6 +315,22 @@
   $("orderFilterBtn").addEventListener("click",()=>{showOrderOnly=!showOrderOnly;renderItems();});
 
   $("items").addEventListener("click", async (e) => {
+    const orderId=e.target.dataset.orderStatus||e.target.dataset.orderCancel;
+    if(orderId){
+      const item=inventory.find(x=>x.id===orderId);if(!item)return;
+      const button=e.target;button.disabled=true;
+      try{
+        if(item.pendingOrder){
+          if(!confirm(e.target.dataset.orderCancel?"発注済み状態を取り消しますか？":"入荷済みにしますか？ 在庫数は別途更新してください。"))return;
+          await updateDoc(doc(db,"inventory",orderId),{pendingOrder:null});
+        }else{
+          const raw=prompt("発注数量を入力してください（本またはケースの数量）","1");if(raw===null)return;
+          const count=Number(raw);if(!Number.isSafeInteger(count)||count<1){alert("正の整数を入力してください");return;}
+          const unit=confirm("ケースで発注しましたか？ OK＝ケース、キャンセル＝本")?"ケース":"本";
+          await runTransaction(db,async t=>{const ref=doc(db,"inventory",orderId);const snap=await t.get(ref);if(!snap.exists()||snap.data().pendingOrder)throw Error("既に発注済み、または商品がありません");t.update(ref,{pendingOrder:{count,unit,at:serverTimestamp()}});});
+        }
+      }catch(err){alert("発注状態を更新できませんでした："+err.message);}finally{button.disabled=false;}return;
+    }
     const step = e.target.dataset.step;
     const stepId = e.target.dataset.id;
     if(step && stepId){
