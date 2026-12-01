@@ -251,14 +251,14 @@
         <div>
           <div class="name">${escapeHtml(x.name)}</div>
           ${x.orderHold&&!x.pendingOrder?'<div class="badge" style="background:#fef3c7;color:#92400e">🟡 発注保留中</div>':""}
-          ${x.pendingOrder?'<div class="badge" style="background:#dcfce7;color:#166534">発注済み '+escapeHtml(x.pendingOrder.count)+escapeHtml(x.pendingOrder.unit)+' '+escapeHtml(x.pendingOrder.at?.toDate?.().toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})||"")+'</div>':""}
+          ${x.pendingOrder?'<div class="badge" style="background:#dcfce7;color:#166534">発注済み '+escapeHtml(x.pendingOrder.count)+escapeHtml(x.pendingOrder.unit)+' ／ 入荷済 '+escapeHtml(x.pendingOrder.received??0)+escapeHtml(x.pendingOrder.unit)+' ／ 残り '+escapeHtml(Number(x.pendingOrder.count)-Number(x.pendingOrder.received??0))+escapeHtml(x.pendingOrder.unit)+' '+escapeHtml(x.pendingOrder.at?.toDate?.().toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})||"")+'</div>':""}
           <div class="qty">最低在庫数：${Number(minimumForName(x.name) ?? x.minQuantity ?? 3)}本</div>
           ${Number(x.quantity ?? 0) === 0 ? '<div class="stock-warning">⚠️ 在庫切れ</div>' : Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3) ? '<div class="stock-warning">⚠️ 最低在庫数以下</div>' : ""}
         </div>
         <div class="actions">
           <div class="stepper"><button class="secondary" data-step="-1" data-id="${x.id}" aria-label="1個減らす" ${Number(x.quantity ?? 0) <= 0 ? "disabled" : ""}>−</button><strong>${Number(x.quantity ?? 0)}</strong><button class="primary" data-step="1" data-id="${x.id}" aria-label="1個増やす">＋</button></div>
           ${!x.pendingOrder?'<button class="small" style="background:#fef3c7;color:#92400e" data-hold="'+escapeHtml(x.id)+'">'+(x.orderHold?"保留解除":"発注保留")+'</button>':""}
-          <button class="secondary small" data-order-status="${x.id}">${x.pendingOrder?"入荷済み":"発注済みにする"}</button>
+          ${x.pendingOrder?'<button class="small" style="background:#fef3c7;color:#92400e" data-receive-part="'+escapeHtml(x.id)+'">一部入荷</button><button class="small" style="background:#059669;color:white" data-receive-all="'+escapeHtml(x.id)+'">全数入荷</button>':'<button class="secondary small" data-order-status="'+escapeHtml(x.id)+'">発注済みにする</button>'}
           ${x.pendingOrder?'<button class="secondary small" data-order-cancel="'+escapeHtml(x.id)+'">発注取消</button>':""}
           <button class="secondary small" data-edit="${x.id}">編集</button>
           <button class="danger small" data-delete="${x.id}">削除</button>
@@ -321,6 +321,32 @@
 
   $("heldFilterBtn").onclick=()=>{showHeldOnly=!showHeldOnly;showOrderOnly=false;renderItems();};
   $("items").addEventListener("click", async (e) => {
+    const receiveId=e.target.dataset.receivePart||e.target.dataset.receiveAll;
+    if(receiveId){
+      const item=inventory.find(x=>x.id===receiveId),p=item?.pendingOrder;if(!p)return;
+      const remaining=Number(p.count)-Number(p.received??0);
+      if(!Number.isSafeInteger(remaining)||remaining<1){alert("発注数量を確認してください");return;}
+      const full=!!e.target.dataset.receiveAll;
+      const raw=full?String(remaining):prompt("今回入荷した数量（"+p.unit+"）／ 残り "+remaining+p.unit,"1");
+      if(raw===null)return;const amount=Number(raw);
+      if(!Number.isSafeInteger(amount)||amount<1||amount>remaining){alert("1〜"+remaining+"の整数を入力してください");return;}
+      let per=1;
+      if(p.unit==="ケース"){const v=prompt("1ケースあたりの本数を入力してください",String(p.caseSize??""));if(v===null)return;per=Number(v);}
+      if(!Number.isSafeInteger(per)||per<1||!Number.isSafeInteger(amount*per)){alert("本数を確認してください");return;}
+      if(!confirm(amount+p.unit+"（"+amount*per+"本）を入荷登録し、在庫に加算しますか？"))return;
+      const button=e.target;button.disabled=true;
+      try{
+        await runTransaction(db,async t=>{
+          const ref=doc(db,"inventory",receiveId),snap=await t.get(ref),data=snap.data(),current=data?.pendingOrder;
+          if(!current||current.count!==p.count||current.unit!==p.unit||Number(current.received??0)!==Number(p.received??0)||current.at?.seconds!==p.at?.seconds||current.at?.nanoseconds!==p.at?.nanoseconds)throw Error("発注状況が変わりました。再確認してください。");
+          const received=Number(current.received??0)+amount;
+          const quantity=Number(data.quantity??0)+amount*per;
+          if(!Number.isSafeInteger(quantity)||received>Number(current.count))throw Error("数量が不正です");
+          t.update(ref,{quantity,updatedAt:serverTimestamp(),pendingOrder:received===Number(current.count)?null:{...current,received,caseSize:per},lastReceipt:{amount,unit:current.unit,bottles:amount*per,at:serverTimestamp()}});
+        });
+        alert("入荷登録が完了しました。在庫に"+amount*per+"本加算しました。");
+      }catch(err){alert("入荷登録に失敗しました："+err.message);}finally{button.disabled=false;}return;
+    }
     const holdId=e.target.dataset.hold;
     if(holdId){const item=inventory.find(x=>x.id===holdId);if(!item)return;const button=e.target;button.disabled=true;try{await runTransaction(db,async t=>{const ref=doc(db,"inventory",holdId);const snap=await t.get(ref);if(!snap.exists()||snap.data().pendingOrder)throw Error("発注済みの商品は保留できません");t.update(ref,{orderHold:!snap.data().orderHold});});}catch(err){alert("保留状態を変更できませんでした："+err.message);}finally{button.disabled=false;}return;}
 
