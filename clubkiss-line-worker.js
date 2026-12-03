@@ -1,3 +1,17 @@
+async function firebasePhotoRole(token){
+ if(typeof token!=='string'||!token||token.length>8192)return null;
+ try{
+ const lookup=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyDrIO42RKi0oyjkXO-z3uH7eJcuLR8_Ils',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:token})});
+ if(!lookup.ok)return null;
+ const user=(await lookup.json()).users?.[0];
+ if(!user||user.disabled)return null;
+ return user.email==='kurousagiseira@gmail.com'?'admin':user.email==='kurousagiseira+staff@gmail.com'?'staff':null;
+ }catch{return null}
+}
+async function photoStaffAuthorized(data,env){
+ if(env.STAFF_PIN&&String(data.pin)===env.STAFF_PIN)return true;
+ return (await firebasePhotoRole(data.idToken))==='admin';
+}
 const page = `<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>CLUB KISS 新規来店</title><style>body{margin:0;background:#111;color:#eee;font-family:-apple-system,sans-serif}main{max-width:420px;margin:12vh auto;padding:24px;text-align:center}h1{color:#d6b66d;letter-spacing:3px}input,select,button{box-sizing:border-box;width:100%;padding:17px;margin:10px 0;border-radius:10px;font-size:19px}input,select{background:#222;color:white;border:1px solid #777}button{background:#d6b66d;border:0;color:#111;font-weight:bold}small{color:#aaa}#send{display:none}#msg{min-height:2em}</style><main><h1>CLUB KISS</h1><p>新規来店通知システム</p><section id="login"><input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="4桁のパスワード"><button onclick="login()">ログイン</button></section><section id="send"><p>新規来店人数</p><select id="count"><option value="1">新規1名</option><option value="2">新規2名</option><option value="3">新規3名</option><option value="4">新規4名</option><option value="5">新規5名</option></select><button id="btn" onclick="send()">🔔 LINEに通知する</button><button onclick="logout()" style="background:#333;color:#eee">ログアウト</button></section><p id="msg"></p><small>スタッフ専用</small></main><script>const m=document.getElementById('msg');async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let j=await r.json();if(!r.ok)throw Error(j.error||'エラー');return j}async function login(){try{await api('/login',{pin:document.getElementById('pin').value});document.getElementById('login').style.display='none';document.getElementById('send').style.display='block';m.textContent=''}catch(e){m.textContent=e.message}}async function send(){const n=Number(document.getElementById('count').value);if(!confirm('新規'+n+'名の来店をLINEに通知しますか？'))return;const b=document.getElementById('btn');b.disabled=true;try{await api('/send',{count:n});m.textContent='LINEに通知しました'}catch(e){m.textContent=e.message}finally{b.disabled=false}}async function logout(){await api('/logout',{});location.reload()}fetch('/session').then(r=>r.json()).then(j=>{if(j.ok){document.getElementById('login').style.display='none';document.getElementById('send').style.display='block'}})</script></html>`;
 const enc=new TextEncoder();
 function hex(a){return [...new Uint8Array(a)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -117,7 +131,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/publish'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   if(!Array.isArray(data.casts)||data.casts.length>100)return photoResponse({error:'登録内容が不正です'},400);
   const casts=data.casts.map(c=>({id:String(c.id),name:String(c.name||'').slice(0,60),bio:String(c.bio||'').slice(0,500),birthday:/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(String(c.birthday||''))?String(c.birthday):'',active:c.active!==false,role:c.role==='officer'?'officer':'general',noOverride:c.noOverride===0?0:[1,2,3].includes(Number(c.noOverride))?Number(c.noOverride):null,photos:Array.isArray(c.photos)?c.photos.filter(p=>typeof p==='string'&&p.startsWith('data:image/')).slice(0,10):[]}));
   if(casts.some(c=>!c.name))return photoResponse({error:'キャスト名を確認してください'},400);
@@ -126,7 +140,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/attendance'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const today=photoBusinessDay();
   const key='photo:attendance:'+today;
   const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
@@ -148,7 +162,7 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/table-config'&&req.method==='GET'){return photoResponse({tables:await photoTableList(env)})}
  if(path==='/photo/table-config'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const tables=Array.isArray(data.tables)?data.tables.map(x=>String(x).trim().toUpperCase()):[];
   if(!tables.length||tables.length>80||new Set(tables).size!==tables.length||tables.some(t=>!validPhotoTable(t)))return photoResponse({error:'席番号が不正です。1〜999卓またはVIP1〜VIP999で重複なく登録してください'},400);
   const old=await photoTableList(env),removed=old.filter(t=>!tables.includes(t));
@@ -157,7 +171,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/table-details'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const tables=await photoTableList(env),day=photoBusinessDay(),list=await readPhotoRequests(env);
   const named=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+day)||'[]');
   const entries=[...list,...named.map(x=>({...x,names:[x.castName],partySize:null,status:'done'}))];
@@ -167,7 +181,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/table-details-update'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const table=String(data.table||'').trim().toUpperCase();if(!(await photoTableAllowed(env,table)))return photoResponse({error:'登録されていない席です'},400);
   const partySize=Number(data.partySize);if(!Number.isInteger(partySize)||partySize<0||partySize>20)return photoResponse({error:'人数は0〜20名にしてください'},400);
   const day=photoBusinessDay(),key='photo:table-manual:'+day,manual=JSON.parse(await env.KISS_DATA.get(key)||'{}');
@@ -189,7 +203,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/table-close'&&req.method==='POST'){
   const data=await req.json().catch(()=>({})),table=String(data.table||'');
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号が不正です'},400);
   const day=photoBusinessDay();
   const now=Date.now(),sharedKey='photo:shared:'+day+':'+table,manualKey='photo:table-manual:'+day;
@@ -202,7 +216,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/shared-reset'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const table=String(data.table||'').trim();
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号が不正です'},400);
   const day=photoBusinessDay();
@@ -256,14 +270,14 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/special-history'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const day=photoBusinessDay();
   const history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]');
   return photoResponse({history:history.filter(x=>photoBusinessDay(x.time)===day).slice(-100)});
  }
  if(path==='/photo/special-notify'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const table=String(data.table||''),kind=String(data.kind||''),castId=String(data.castId||'');
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号を選択してください'},400);
   if(!['送り指名','飲み直し'].includes(kind))return photoResponse({error:'通知の種類を選択してください'},400);
@@ -294,7 +308,7 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/push-key'&&req.method==='GET')return photoResponse({publicKey:PUSH_PUBLIC_KEY,configured:!!env.PUSH_VAPID_PRIVATE_KEY});
  if(path==='/photo/push-subscribe'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   if(!env.PUSH_VAPID_PRIVATE_KEY)return photoResponse({error:'CloudflareにPUSH_VAPID_PRIVATE_KEYを設定してください'},503);
   const sub=data.subscription;
   if(!sub||typeof sub.endpoint!=='string'||!sub.keys||typeof sub.keys.p256dh!=='string'||typeof sub.keys.auth!=='string')return photoResponse({error:'通知登録データが不正です'},400);
@@ -304,7 +318,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/notifications'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const key='photo:notifications',items=JSON.parse(await env.KISS_DATA.get(key)||'[]');
   if(data.action==='delete'){
    const id=String(data.id||'');
@@ -399,7 +413,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/schedule'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const list=await readPhotoRequests(env),item=list.find(x=>x.id===data.id);
   if(!item||item.status==='cancel')return photoResponse({error:'受付が見つかりません'},404);
   if(!Array.isArray(data.schedule)||data.schedule.length!==(item.schedule||[]).length||data.schedule.length>100)return photoResponse({error:'行数が一致しません'},400);
@@ -421,7 +435,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/stats'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const list=await readPhotoRequests(env),today=photoBusinessDay();
   const month=today.slice(0,7),day={},monthly={};
   for(const r of list){if(r.status==='cancel')continue;const date=photoBusinessDay(r.time);const groupIds=(r.ids||[]).map(String);
@@ -432,7 +446,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/previous-sales'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const previous=new Date(Date.now()+9*3600000);previous.setUTCDate(1);previous.setUTCMonth(previous.getUTCMonth()-1);
   const month=previous.toISOString().slice(0,7);
   if(data.sales!==undefined){
@@ -453,7 +467,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/service-log'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   if(!env.VISITS_DB)return photoResponse({error:'実績DB未接続'},503);
   const db=env.VISITS_DB;
   try{
@@ -498,7 +512,7 @@ if(path.startsWith('/photo/')){
  }
  if((path==='/photo/visit-history'||path==='/photo/visit-save')&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   if(!env.VISITS_DB)return photoResponse({error:'実績DB未接続'},503);
   const date=String(data.date||'');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return photoResponse({error:'日付が不正です'},400);
@@ -532,7 +546,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/all-rankings'&&(req.method==='POST'||req.method==='GET')){
   const data=req.method==='GET'?{month:new URL(req.url).searchParams.get('month')}:await req.json().catch(()=>({}));
-  if(req.method==='POST'&&(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN))return photoResponse({error:'スタッフPINが違います'},401);
+  if(req.method==='POST'&&(!(await photoStaffAuthorized(data,env))))return photoResponse({error:'スタッフPINが違います'},401);
   const today=photoBusinessDay();
   const currentMonth=today.slice(0,7);
   const requests=await readPhotoRequests(env),history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]');
@@ -564,25 +578,17 @@ if(path.startsWith('/photo/')){
   return photoResponse({month:selected,months,rankings,totals,newGuests,limitedHistory:true,requestHistoryLimit:200,specialHistoryLimit:200});
  }
  if(path==='/photo/firebase-session'&&req.method==='POST'){
-  const data=await req.json().catch(()=>({}));
-  const token=typeof data.idToken==='string'?data.idToken:'';
-  if(!token||token.length>8192)return photoResponse({error:'認証情報がありません'},401);
-  try{
-   const lookup=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyDrIO42RKi0oyjkXO-z3uH7eJcuLR8_Ils',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:token})});
-   if(!lookup.ok)return photoResponse({error:'Firebase認証を確認できません'},401);
-   const result=await lookup.json(),user=result.users?.[0];
-   if(!user||user.disabled||!['kurousagiseira+staff@gmail.com','kurousagiseira@gmail.com'].includes(user.email))return photoResponse({error:'利用権限がありません'},403);
-   return photoResponse({ok:true,role:user.email==='kurousagiseira@gmail.com'?'admin':'staff'});
-  }catch(e){return photoResponse({error:'認証サービスに接続できません'},503)}
+ const data=await req.json().catch(()=>({})),role=await firebasePhotoRole(data.idToken);
+ return role?photoResponse({ok:true,role}):photoResponse({error:'認証または利用権限を確認できません'},401);
  }
  if(path==='/photo/requests'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   return photoResponse({requests:await readPhotoRequests(env)});
  }
  if(path==='/photo/edit'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   const list=await readPhotoRequests(env),item=list.find(r=>r.id===data.id);
   if(!item||item.status==='cancel')return photoResponse({error:'受付が見つかりません'},404);
   const table=String(data.table||'').trim(),partySize=Number(data.partySize);
@@ -617,7 +623,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/status'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
   if(!['done','cancel'].includes(data.status))return photoResponse({error:'操作が不正です'},400);
   const list=await readPhotoRequests(env),item=list.find(r=>r.id===data.id);
   if(!item)return photoResponse({error:'受付が見つかりません'},404);
