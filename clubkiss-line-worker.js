@@ -438,7 +438,8 @@ if(path.startsWith('/photo/')){
     const month=String(data.month||'');
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return photoResponse({error:'集計月が不正です'},400);
     const stats=await db.prepare('SELECT cast_name AS name, COUNT(*) AS visits, COUNT(DISTINCT request_id) AS groups, SUM(ended-started) AS totalMs FROM service_logs WHERE business_date LIKE ? AND ended IS NOT NULL AND ended>=started GROUP BY cast_name ORDER BY totalMs DESC').bind(month+'-%').all();
-    return photoResponse({ok:true,month,stats:stats.results});
+    const history=await db.prepare('SELECT request_id AS request,table_no AS tableNo,cast_name AS name,business_date AS day,started AS start,ended AS end FROM service_logs WHERE business_date LIKE ? ORDER BY started DESC LIMIT 5001').bind(month+'-%').all();
+    return photoResponse({ok:true,month,stats:stats.results,history:history.results.slice(0,5000),historyTruncated:history.results.length>5000});
    }
    if(data.action==='start'||data.action==='end'){
     const request=(await readPhotoRequests(env)).find(r=>r.id===data.request&&r.status!=='cancel');
