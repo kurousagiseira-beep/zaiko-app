@@ -513,6 +513,12 @@
       return;
     }
 
+    const form=$("itemForm");
+    if(form.dataset.saving==="1")return;
+    form.dataset.saving="1";
+    const buttons=[...form.querySelectorAll("button")].filter(b=>!b.disabled);
+    buttons.forEach(b=>b.disabled=true);
+    try{
     if(id){
       await updateDoc(doc(db,"inventory",id), {
         name, quantity, minQuantity, updatedAt: serverTimestamp()
@@ -526,6 +532,8 @@
     }
 
     $("editor").close();
+    }catch(err){alert("保存できませんでした："+(err.code||err.message||"通信エラー"));}
+    finally{delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);}
   });
 
   function escapeHtml(v){
