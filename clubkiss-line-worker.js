@@ -372,6 +372,10 @@ if(path.startsWith('/photo/')){
   const now=Date.now(),id=crypto.randomUUID();
   if(previous)previous.correctedBy=id;
   history.push({id,table,kind,castId,castName:cast.name,time:now,requestId:previous?.requestId||latest.id,correctionOf:previous?.id||null});
+  if(env.VISITS_DB&&history.length>200){
+   await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS special_history_archive (id TEXT PRIMARY KEY, payload TEXT NOT NULL)').run();
+   for(const x of history.slice(0,-200).filter(x=>x.id))await env.VISITS_DB.prepare('INSERT INTO special_history_archive(id,payload) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').bind(String(x.id),JSON.stringify(x)).run();
+  }
   await env.KISS_DATA.put(historyKey,JSON.stringify(history.slice(-200)));
   return photoResponse({ok:true,id,table,kind,castName:cast.name,corrected:!!previous});
  }
@@ -627,6 +631,7 @@ if(path.startsWith('/photo/')){
   const today=photoBusinessDay();
   const currentMonth=today.slice(0,7);
   const requests=await readPhotoRequests(env),history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]');
+  if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS special_history_archive (id TEXT PRIMARY KEY, payload TEXT NOT NULL)').run();const liveIds=new Set(history.map(x=>String(x.id)));const archived=await env.VISITS_DB.prepare('SELECT payload FROM special_history_archive').all();for(const row of archived.results){const x=JSON.parse(row.payload);if(!liveIds.has(String(x.id)))history.push(x);}}
   if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS photo_request_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();const liveIds=new Set(requests.map(x=>String(x.id)));const archived=await env.VISITS_DB.prepare('SELECT payload FROM photo_request_archive').all();for(const row of archived.results){const x=JSON.parse(row.payload);if(!liveIds.has(String(x.id)))requests.push(x);}}
   const monthOf=time=>Number.isFinite(Number(time))?photoBusinessDay(Number(time)).slice(0,7):'';
   const manualRows=env.VISITS_DB?await env.VISITS_DB.prepare('SELECT payload FROM manual_visits').all():{results:[]};
