@@ -555,9 +555,14 @@ if(path.startsWith('/photo/')){
   if(ids.some(id=>!casts.some(c=>c.id===id&&c.active!==false)))return photoResponse({error:'キャストが見つかりません'},400);
   const today=photoBusinessDay();
   if(list.some(r=>r.id!==item.id&&r.status!=='cancel'&&String(r.table)===table&&photoBusinessDay(r.time)===today))return photoResponse({error:table+'は受付済みです'},409);
+  if(String(item.table)!==table&&env.VISITS_DB){
+   const exists=await env.VISITS_DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='service_logs'").first();
+   if(exists){const active=await env.VISITS_DB.prepare('SELECT id FROM service_logs WHERE request_id=? AND ended IS NULL LIMIT 1').bind(String(item.id)).first();if(active)return photoResponse({error:'接客中の記録があります。終了してから卓を変更してください'},409);}
+  }
   const before={table:item.table,partySize:item.partySize,ids:item.ids,names:item.names};
+  const sameSelection=Number(item.partySize)===partySize&&JSON.stringify((item.ids||[]).map(String).sort())===JSON.stringify([...ids].sort());
   item.table=table;item.partySize=partySize;item.ids=ids;item.names=ids.map(id=>casts.find(c=>c.id===id).name);
-  item.guestSelections=Array.from({length:partySize},()=>[...ids]);
+  if(!sameSelection)item.guestSelections=Array.from({length:partySize},()=>[...ids]);
   item.editHistory=Array.isArray(item.editHistory)?item.editHistory:[];
   item.editHistory.push({time:Date.now(),before,after:{table,partySize,ids,names:item.names}});
   const attendance=await readAttendance(env,today,casts);
