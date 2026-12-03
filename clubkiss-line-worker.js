@@ -601,6 +601,14 @@ if(path.startsWith('/photo/')){
    const dayOf=t=>photoBusinessDay(Number(t));
    const requests=(await readPhotoRequests(env)).filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
    const history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]').filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
+   await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS photo_request_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();
+   await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS special_history_archive (id TEXT PRIMARY KEY, payload TEXT NOT NULL)').run();
+   const archivedRequests=await env.VISITS_DB.prepare('SELECT payload FROM photo_request_archive WHERE business_date=?').bind(date).all();
+   const archivedSpecial=await env.VISITS_DB.prepare('SELECT payload FROM special_history_archive').all();
+   const requestIds=new Set(requests.map(x=>String(x.id))),specialIds=new Set(history.map(x=>String(x.id)));
+   for(const row of archivedRequests.results){const x=JSON.parse(row.payload);if(!requestIds.has(String(x.id)))requests.push({...x,archived:true});}
+   for(const row of archivedSpecial.results){const x=JSON.parse(row.payload);if(!specialIds.has(String(x.id))&&Number.isFinite(Number(x.time))&&dayOf(x.time)===date)history.push({...x,archived:true});}
+   requests.sort((a,b)=>Number(a.time)-Number(b.time));history.sort((a,b)=>Number(a.time)-Number(b.time));
    return photoResponse({requests,history,manualVisits:rows.results.map(x=>({...JSON.parse(x.payload),revision:x.revision})),manualStorage:true,manualGuestVersion:2});
   }
   const id=String(data.id||''),clock=String(data.clock||''),table=String(data.table||''),partySize=Number(data.partySize);
