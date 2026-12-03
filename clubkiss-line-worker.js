@@ -434,7 +434,7 @@ if(path.startsWith('/photo/')){
    const dayOf=t=>new Date(Number(t)+9*3600000).toISOString().slice(0,10);
    const requests=(await readPhotoRequests(env)).filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
    const history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]').filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
-   return photoResponse({requests,history,manualVisits:rows.results.map(x=>({...JSON.parse(x.payload),revision:x.revision})),manualStorage:true});
+   return photoResponse({requests,history,manualVisits:rows.results.map(x=>({...JSON.parse(x.payload),revision:x.revision})),manualStorage:true,manualGuestVersion:1});
   }
   const id=String(data.id||''),clock=String(data.clock||''),table=String(data.table||''),partySize=Number(data.partySize);
   if(!/^[a-f0-9-]{36}$/i.test(id)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)||!(await photoTableAllowed(env,table))||!Number.isInteger(partySize)||partySize<1||partySize>20)return photoResponse({error:'入力内容を確認してください'},400);
