@@ -451,16 +451,16 @@ if(path.startsWith('/photo/')){
     const rates=await db.prepare('SELECT l.cast_name AS name, COUNT(DISTINCT o.request_id) AS confirmed, COUNT(DISTINCT CASE WHEN o.send_name=l.cast_name THEN o.request_id END) AS sends, COUNT(DISTINCT CASE WHEN o.drink_name=l.cast_name THEN o.request_id END) AS drinks FROM service_logs l LEFT JOIN service_outcomes o ON o.request_id=l.request_id WHERE l.business_date LIKE ? AND l.ended IS NOT NULL GROUP BY l.cast_name').bind(month+'-%').all();
     return photoResponse({ok:true,month,rates:rates.results,stats:stats.results,history:history.results.slice(0,5000),historyTruncated:history.results.length>5000});
    }
-   if(data.action==='start'||data.action==='end'){
+   if(data.action==='end'){
+    const result=await db.prepare('UPDATE service_logs SET ended=? WHERE request_id=? AND cast_name=? AND ended IS NULL').bind(Date.now(),String(data.request||''),String(data.name||'')).run();
+    if(!result.meta.changes)return photoResponse({error:'開始中の記録がありません'},409);
+   }else if(data.action==='start'){
     const request=(await readPhotoRequests(env)).find(r=>r.id===data.request&&r.status!=='cancel');
     const name=String(data.name||'');
     if(!request||!(request.schedule||[]).some(x=>String(x.name||'').split(/[・、＋+＆&]/).map(n=>n.trim()).includes(name)))return photoResponse({error:'受付・キャストを確認してください'},400);
-    if(data.action==='start'){
+    {
      if(photoBusinessDay(request.time)!==day)return photoResponse({error:'営業日が違います'},409);
      await db.prepare('INSERT INTO service_logs(id,request_id,table_no,cast_name,business_date,started) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),request.id,String(request.table),name,day,Date.now()).run();
-    }else{
-     const result=await db.prepare('UPDATE service_logs SET ended=? WHERE request_id=? AND cast_name=? AND ended IS NULL').bind(Date.now(),request.id,name).run();
-     if(!result.meta.changes)return photoResponse({error:'開始中の記録がありません'},409);
     }
    }else if(data.action!=='list')return photoResponse({error:'操作が不正です'},400);
    const rows=await db.prepare('SELECT id,request_id AS request,table_no AS tableNo,cast_name AS name,business_date AS day,started AS start,ended AS end FROM service_logs WHERE business_date=? OR ended IS NULL ORDER BY started').bind(day).all();
