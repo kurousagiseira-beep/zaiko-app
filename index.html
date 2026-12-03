@@ -100,9 +100,9 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
 
 <main class="wrap">
   <section id="loginPanel" class="card">
-    <h2 style="margin-top:0">スタッフ共通ログイン</h2>
+    <h2 style="margin-top:0">共通ログイン</h2>
     <p class="muted">共通パスワードだけ入力してください。</p>
-    <form id="loginForm">
+    <form id="loginForm"><label for="loginRole">ログイン区分</label><select id="loginRole" style="width:100%;padding:12px;font-size:16px"><option value="staff">スタッフ</option><option value="admin">管理者</option></select>
       <label for="password">共通パスワード</label>
       <input id="password" type="password" autocomplete="current-password" required>
       <div style="margin-top:14px">
@@ -199,7 +199,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
     const password = $("password").value;
     setLoginStatus("ログイン中...");
     try{
-      await signInWithEmailAndPassword(auth, SHARED_LOGIN_EMAIL, password);
+      await signInWithEmailAndPassword(auth, $("loginRole").value === 'admin' ? 'kurousagiseira@gmail.com' : SHARED_LOGIN_EMAIL, password);
       $("password").value = "";
       setLoginStatus("");
     }catch(err){
@@ -211,13 +211,13 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
   $("logoutBtn").addEventListener("click", () => signOut(auth));
 
   onAuthStateChanged(auth, (user) => {
-    if(user && user.email === SHARED_LOGIN_EMAIL){
+    if(user && [SHARED_LOGIN_EMAIL,'kurousagiseira@gmail.com'].includes(user.email)){
       $("loginPanel").classList.add("hidden");
       $("appPanel").classList.remove("hidden");
       $("logoutBtn").classList.remove("hidden");
       $("onlineBadge").classList.remove("hidden");
       startInventorySync();
-      applyMinimums(false);
+      // Minimum quantities are updated only through the explicit update button.
     }else{
       $("loginPanel").classList.remove("hidden");
       $("appPanel").classList.add("hidden");
@@ -226,7 +226,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       if(unsubscribe){ unsubscribe(); unsubscribe = null; }
       inventory = [];
       renderItems();
-      if(user) setLoginStatus("現在は管理者アカウントでログイン中です。在庫管理用スタッフ認証に切り替えてください。", true);
+      if(user) setLoginStatus("在庫管理の利用権限がありません。", true);
     }
   });
 
@@ -238,7 +238,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       renderItems();
     }, (err) => {
       console.error(err);
-      $("items").innerHTML = '<div class="empty">在庫データを読み込めませんでした。Firestoreのルールを確認してください。</div>';
+      inventory=[];renderItems();$("items").textContent='在庫データを読み込めません。管理者権限またはFirestoreルールを確認してください。';
     });
   }
 
