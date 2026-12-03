@@ -408,6 +408,7 @@ if(path.startsWith('/photo/')){
   notifications.push(notification);
   await env.KISS_DATA.put(key,JSON.stringify(notifications.slice(-300)));
   ctx.waitUntil(sendOrderPush(env,notification));
+  if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS named_visit_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();await env.VISITS_DB.prepare('INSERT OR IGNORE INTO named_visit_archive(id,business_date,payload) VALUES(?,?,?)').bind(id,day,JSON.stringify({id,table,castId,castName:cast.name,can,plan,time})).run();}
   history.push({id,table,castId,castName:cast.name,can,plan,time});
   await env.KISS_DATA.put(historyKey,JSON.stringify(history.slice(-100)),{expirationTtl:172800});
   await env.KISS_DATA.put(rateKey,String(rate+1),{expirationTtl:900});
@@ -599,6 +600,9 @@ if(path.startsWith('/photo/')){
   const available=new Set([currentMonth,...manualVisits.map(v=>v.date.slice(0,7))]);
   for(const r of requests)if(r.status!=='cancel'&&Number.isFinite(Number(r.time)))available.add(monthOf(r.time));
   for(const x of history)if(Number.isFinite(Number(x.time)))available.add(monthOf(x.time));
+  const namedById=new Map();
+  if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS named_visit_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();const rows=await env.VISITS_DB.prepare('SELECT business_date,payload FROM named_visit_archive').all();for(const row of rows.results){const v=JSON.parse(row.payload);namedById.set(v.id,v);available.add(row.business_date.slice(0,7));}}
+  for(let offset=0;offset<3;offset++){const day=photoBusinessDay(Date.now()-offset*86400000);const rows=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+day)||'[]');for(const v of rows){if(v.id&&!namedById.has(v.id))namedById.set(v.id,v);available.add(day.slice(0,7));}}
   const months=[...available].sort().reverse();
   const selected=typeof data.month==='string'&&/^\d{4}-\d{2}$/.test(data.month)?data.month:currentMonth;
   if(!months.includes(selected))return photoResponse({error:'この月の集計データはありません',months},404);
@@ -607,13 +611,17 @@ if(path.startsWith('/photo/')){
   for(const r of requests){
    if(r.status==='cancel'||monthOf(r.time)!==selected)continue;
    newGuests.groups++;newGuests.people+=Number(r.partySize)||0;
+   const individual=Array.isArray(r.guestSelections)&&r.guestSelections.length===Number(r.partySize)&&r.guestSelections.every(g=>Array.isArray(g)&&g.length>0&&g.every(id=>(r.ids||[]).map(String).includes(String(id))))&&r.selectionPrecision!=='group';
+   if(individual){for(const g of r.guestSelections)for(const id of new Set(g.map(String)))count('photo',(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id);continue;}
    for(const id of new Set((r.ids||[]).map(String))){
     const name=(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id;
     count('photo',name);
    }
   }
+  for(const v of namedById.values()){if(monthOf(v.time)!==selected)continue;count('new',v.castName||String(v.castId));}
+  const cancelled=new Set(requests.filter(r=>r.status==='cancel').map(r=>String(r.id)));
   for(const x of history){
-   if(x.correctedBy||monthOf(x.time)!==selected)continue;
+   if(x.correctedBy||cancelled.has(String(x.requestId))||monthOf(x.time)!==selected)continue;
    const key=x.kind==='送り指名'?'send':x.kind==='飲み直し'?'drink':null;
    if(key)count(key,x.castName||String(x.castId));
   }
