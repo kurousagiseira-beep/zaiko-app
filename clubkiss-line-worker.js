@@ -287,14 +287,16 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/nomination-guests-edit'&&req.method==='POST'){
  const data=await req.json().catch(()=>({}));
  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
- const list=await readPhotoRequests(env),item=list.find(x=>String(x.id)===String(data.id)&&x.status!=='cancel');
+ const list=await readPhotoRequests(env);let item=list.find(x=>String(x.id)===String(data.id)&&x.status!=='cancel'),archived=null;
+ if(!item&&env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS photo_request_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();archived=await env.VISITS_DB.prepare('SELECT payload FROM photo_request_archive WHERE id=? AND business_date=?').bind(String(data.id),String(data.date)).first();if(archived){const candidate=JSON.parse(archived.payload);if(candidate.status!=='cancel')item=candidate;}}
  if(!item||photoBusinessDay(item.time)!==data.date)return photoResponse({error:'受付が見つかりません'},404);
  if(JSON.stringify(item.rankingGuests||null)!==data.expected)return photoResponse({error:'再読み込みしてください'},409);
  const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]'),nameOf=id=>casts.find(c=>String(c.id)===id)?.name;
  if(!Array.isArray(data.guests)||data.guests.length!==Number(item.partySize)||data.guests.some(g=>!g||!['photo','new','none'].includes(g.kind)||!Array.isArray(g.ids)||g.ids.length>(g.kind==='photo'?3:g.kind==='new'?1:0)||g.kind!=='none'&&!g.ids.length||new Set(g.ids).size!==g.ids.length||g.ids.some(id=>typeof id!=='string'||!nameOf(id))))return photoResponse({error:'お客様別の指名を確認してください'},400);
  item.nominationAudit=[...(item.nominationAudit||[]),{time:Date.now(),before:item.rankingGuests||null}];
  item.rankingGuests=data.guests.map(g=>({kind:g.kind,ids:g.ids,names:g.ids.map(nameOf),name:g.kind==='new'?nameOf(g.ids[0]):''}));
- await env.KISS_DATA.put('photo:requests',JSON.stringify(list));
+ if(archived){const result=await env.VISITS_DB.prepare('UPDATE photo_request_archive SET payload=? WHERE id=? AND payload=?').bind(JSON.stringify(item),String(item.id),archived.payload).run();if(!result.meta.changes)return photoResponse({error:'他の端末で変更されました。再読み込みしてください'},409);}
+ else await env.KISS_DATA.put('photo:requests',JSON.stringify(list));
  return photoResponse({ok:true,lineSent:false});
  }
  if(path==='/photo/nomination-edit'&&req.method==='POST'){
