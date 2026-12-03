@@ -268,6 +268,32 @@ if(path.startsWith('/photo/')){
   const active=list.find(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day&&Number(r.time)>closedAt);
   return photoResponse({occupied:!!active,table});
  }
+ if(path==='/photo/past-special-edit'&&req.method==='POST'){
+  const data=await req.json().catch(()=>({}));
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
+  const item=(await readPhotoRequests(env)).find(x=>String(x.id)===String(data.id)&&x.status!=='cancel');
+  if(!item||photoBusinessDay(item.time)!==data.date)return photoResponse({error:'受付が見つかりません'},404);
+  const key='photo:special:history',history=JSON.parse(await env.KISS_DATA.get(key)||'[]');
+  const current=history.filter(x=>!x.correctedBy&&String(x.requestId)===String(item.id));
+  const revision=JSON.stringify(current.map(x=>[x.id,x.castId,x.kind]).sort());
+  if(revision!==data.revision)return photoResponse({error:'他の端末で変更されました。再読み込みしてください'},409);
+  const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
+  const changes=[['送り指名',data.sendCastId],['飲み直し',data.drinkCastId]];
+  if(changes.some(([k,id])=>typeof id!=='string'||id&&!casts.some(c=>String(c.id)===id)))return photoResponse({error:'キャストを確認してください'},400);
+  for(const [kind,id] of changes){
+   const old=current.filter(x=>x.kind===kind);
+   if(old.length>1)return photoResponse({error:'複数の実績があるため個別確認が必要です'},409);
+  }
+  for(const [kind,id] of changes){
+   const old=current.find(x=>x.kind===kind);
+   if(String(old?.castId||'')===id)continue;
+   const next=crypto.randomUUID();
+   if(old){old.correctedBy=next;old.correctedAt=Date.now()}
+   if(id)history.push({id:next,requestId:item.id,table:item.table,kind,castId:id,castName:casts.find(c=>String(c.id)===id).name,time:old?.time||item.time,correctionOf:old?.id||null,editedAt:Date.now()});
+  }
+  await env.KISS_DATA.put(key,JSON.stringify(history));
+  return photoResponse({ok:true,lineSent:false});
+ }
  if(path==='/photo/special-history'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'スタッフPINが違います'},401);
