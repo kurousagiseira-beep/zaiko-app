@@ -317,9 +317,13 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/past-special-edit'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
-  const item=(await readPhotoRequests(env)).find(x=>String(x.id)===String(data.id)&&x.status!=='cancel');
+  let item=(await readPhotoRequests(env)).find(x=>String(x.id)===String(data.id)&&x.status!=='cancel');
+  if(!item&&env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS photo_request_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();const row=await env.VISITS_DB.prepare('SELECT payload FROM photo_request_archive WHERE id=? AND business_date=?').bind(String(data.id),String(data.date)).first();if(row){const candidate=JSON.parse(row.payload);if(candidate.status!=='cancel')item=candidate;}}
   if(!item||photoBusinessDay(item.time)!==data.date)return photoResponse({error:'受付が見つかりません'},404);
   const key='photo:special:history',history=JSON.parse(await env.KISS_DATA.get(key)||'[]');
+  const archivedRows=new Map();
+  if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS special_history_archive (id TEXT PRIMARY KEY, payload TEXT NOT NULL)').run();const rows=await env.VISITS_DB.prepare('SELECT id,payload FROM special_history_archive').all();const liveIds=new Set(history.map(x=>String(x.id)));for(const row of rows.results){const x=JSON.parse(row.payload);if(String(x.requestId)===String(item.id)&&!liveIds.has(String(x.id))){archivedRows.set(String(x.id),row.payload);history.push(x);}}}
+  if(archivedRows.size)return photoResponse({error:'長期保存済みの送り・飲み直しは現在閲覧専用です。訂正には管理者対応が必要です'},409);
   const current=history.filter(x=>!x.correctedBy&&String(x.requestId)===String(item.id));
   const revision=JSON.stringify(current.map(x=>[x.id,x.castId,x.kind]).sort());
   if(revision!==data.revision)return photoResponse({error:'他の端末で変更されました。再読み込みしてください'},409);
