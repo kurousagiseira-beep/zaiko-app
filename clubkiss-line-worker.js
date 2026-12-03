@@ -434,6 +434,12 @@ if(path.startsWith('/photo/')){
    await db.prepare('CREATE TABLE IF NOT EXISTS service_logs (id TEXT PRIMARY KEY, request_id TEXT NOT NULL, table_no TEXT NOT NULL, cast_name TEXT NOT NULL, business_date TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER)').run();
    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS service_one_active ON service_logs(cast_name) WHERE ended IS NULL').run();
    const day=photoBusinessDay();
+   if(data.action==='month'){
+    const month=String(data.month||'');
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return photoResponse({error:'集計月が不正です'},400);
+    const stats=await db.prepare('SELECT cast_name AS name, COUNT(*) AS visits, COUNT(DISTINCT request_id) AS groups, SUM(ended-started) AS totalMs FROM service_logs WHERE business_date LIKE ? AND ended IS NOT NULL AND ended>=started GROUP BY cast_name ORDER BY totalMs DESC').bind(month+'-%').all();
+    return photoResponse({ok:true,month,stats:stats.results});
+   }
    if(data.action==='start'||data.action==='end'){
     const request=(await readPhotoRequests(env)).find(r=>r.id===data.request&&r.status!=='cancel');
     const name=String(data.name||'');
