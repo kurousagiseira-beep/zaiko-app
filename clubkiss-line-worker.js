@@ -284,6 +284,21 @@ if(path.startsWith('/photo/')){
    return photoResponse({ok:true,lineSent:false});
   }catch(e){return photoResponse({error:'削除できませんでした。再読み込みしてください'},409)}
  }
+ if(path==='/photo/nomination-edit'&&req.method==='POST'){
+ const data=await req.json().catch(()=>({}));
+ if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
+ const list=await readPhotoRequests(env),item=list.find(x=>String(x.id)===String(data.id)&&x.status!=='cancel');
+ if(!item||photoBusinessDay(item.time)!==data.date)return photoResponse({error:'受付が見つかりません'},404);
+ if(Number(item.partySize)!==1)return photoResponse({error:'複数名の受付は個別訂正が必要です'},409);
+ if(JSON.stringify(item.rankingNomination||null)!==data.expected)return photoResponse({error:'再読み込みしてください'},409);
+ if(!['photo','new'].includes(data.kind))return photoResponse({error:'区分が不正です'},400);
+ const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]'),cast=casts.find(c=>String(c.id)===String(data.castId));
+ if(data.kind==='new'&&!cast)return photoResponse({error:'キャストを選択してください'},400);
+ item.nominationAudit=[...(item.nominationAudit||[]),{time:Date.now(),before:item.rankingNomination||null}];
+ item.rankingNomination=data.kind==='new'?{kind:'new',castId:String(cast.id),name:cast.name}:null;
+ await env.KISS_DATA.put('photo:requests',JSON.stringify(list));
+ return photoResponse({ok:true,lineSent:false});
+ }
  if(path==='/photo/past-special-edit'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
@@ -611,6 +626,7 @@ if(path.startsWith('/photo/')){
   for(const r of requests){
    if(r.status==='cancel'||monthOf(r.time)!==selected)continue;
    newGuests.groups++;newGuests.people+=Number(r.partySize)||0;
+   if(r.rankingNomination?.kind==='new'){count('new',r.rankingNomination.name);continue;}
    const individual=Array.isArray(r.guestSelections)&&r.guestSelections.length===Number(r.partySize)&&r.guestSelections.every(g=>Array.isArray(g)&&g.length>0&&g.every(id=>(r.ids||[]).map(String).includes(String(id))))&&r.selectionPrecision!=='group';
    if(individual){for(const g of r.guestSelections)for(const id of new Set(g.map(String)))count('photo',(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id);continue;}
    for(const id of new Set((r.ids||[]).map(String))){
