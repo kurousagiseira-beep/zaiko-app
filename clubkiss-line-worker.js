@@ -323,7 +323,8 @@ if(path.startsWith('/photo/')){
   const key='photo:special:history',history=JSON.parse(await env.KISS_DATA.get(key)||'[]');
   const archivedRows=new Map();
   if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS special_history_archive (id TEXT PRIMARY KEY, payload TEXT NOT NULL)').run();const rows=await env.VISITS_DB.prepare('SELECT id,payload FROM special_history_archive').all();const liveIds=new Set(history.map(x=>String(x.id)));for(const row of rows.results){const x=JSON.parse(row.payload);if(String(x.requestId)===String(item.id)&&!liveIds.has(String(x.id))){archivedRows.set(String(x.id),row.payload);history.push(x);}}}
-  if(archivedRows.size)return photoResponse({error:'長期保存済みの送り・飲み直しは現在閲覧専用です。訂正には管理者対応が必要です'},409);
+  const archiveOnly=archivedRows.size>0;
+  if(archiveOnly&&history.some(x=>String(x.requestId)===String(item.id)&&!archivedRows.has(String(x.id))))return photoResponse({error:'通常履歴と長期保存履歴が混在しているため訂正できません'},409);
   const current=history.filter(x=>!x.correctedBy&&String(x.requestId)===String(item.id));
   const revision=JSON.stringify(current.map(x=>[x.id,x.castId,x.kind]).sort());
   if(revision!==data.revision)return photoResponse({error:'他の端末で変更されました。再読み込みしてください'},409);
@@ -341,7 +342,14 @@ if(path.startsWith('/photo/')){
    if(old){old.correctedBy=next;old.correctedAt=Date.now()}
    if(id)history.push({id:next,requestId:item.id,table:item.table,kind,castId:id,castName:casts.find(c=>String(c.id)===id).name,time:old?.time||item.time,correctionOf:old?.id||null,editedAt:Date.now()});
   }
-  await env.KISS_DATA.put(key,JSON.stringify(history));
+  if(archiveOnly){
+   const db=env.VISITS_DB;
+   const related=history.filter(x=>String(x.requestId)===String(item.id));
+   // A single SQL statement conditionally replaces the related records only if the original snapshot still matches.
+   const originals=[...archivedRows].map(([id,payload])=>({id,payload}));
+   const result=await db.prepare("INSERT INTO special_history_archive(id,payload) SELECT json_extract(value,'$.id'),json_extract(value,'$.payload') FROM json_each(?) WHERE (SELECT COUNT(*) FROM special_history_archive a JOIN json_each(?) j ON a.id=json_extract(j.value,'$.id') AND a.payload=json_extract(j.value,'$.payload'))=? AND (SELECT COUNT(*) FROM special_history_archive WHERE CAST(json_extract(payload,'$.requestId') AS TEXT)=?)=? ON CONFLICT(id) DO UPDATE SET payload=excluded.payload").bind(JSON.stringify(related.map(x=>({id:String(x.id),payload:JSON.stringify(x)}))),JSON.stringify(originals),originals.length,String(item.id),originals.length).run();
+   if(!result.meta.changes)return photoResponse({error:'他の端末で変更されました。再読み込みしてください'},409);
+  }else await env.KISS_DATA.put(key,JSON.stringify(history));
   return photoResponse({ok:true,lineSent:false});
  }
  if(path==='/photo/special-history'&&req.method==='POST'){
