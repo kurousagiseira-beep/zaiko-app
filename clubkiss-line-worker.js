@@ -604,9 +604,14 @@ if(path.startsWith('/photo/')){
    if(list.some(r=>r.id!==item.id&&r.status!=='cancel'&&String(r.table)===table&&photoBusinessDay(r.time)===today&&Number(r.time)>closedAt)||named.some(r=>String(r.table)===table&&Number(r.time)>closedAt))return photoResponse({error:table+'は受付済みです'},409);
    if(Number(item.time)<=closedAt)return photoResponse({error:'移動先の退卓履歴と受付時刻が重なるため、安全のため移動できません'},409);
   }
-  if(String(item.table)!==table&&env.VISITS_DB){
-   const exists=await env.VISITS_DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='service_logs'").first();
-   if(exists){const active=await env.VISITS_DB.prepare('SELECT id FROM service_logs WHERE request_id=? AND ended IS NULL LIMIT 1').bind(String(item.id)).first();if(active)return photoResponse({error:'接客中の記録があります。終了してから卓を変更してください'},409);}
+  const moving=String(item.table)!==table;
+  if(moving){
+   if(photoBusinessDay(item.time)!==today)return photoResponse({error:'当日の受付のみ移動できます'},409);
+   const manual=JSON.parse(await env.KISS_DATA.get('photo:table-manual:'+today)||'{}');
+   if(manual[table]?.occupied)return photoResponse({error:'移動先は使用中です'},409);
+   const sourceClosed=Number(await env.KISS_DATA.get('photo:closed:'+today+':'+item.table)||0);
+   if(Number(item.time)<=sourceClosed)return photoResponse({error:'退卓済みの受付は移動できません'},409);
+   if(Number(item.partySize)!==partySize||JSON.stringify((item.ids||[]).map(String).sort())!==JSON.stringify([...ids].sort()))return photoResponse({error:'卓移動と指名・人数変更は別々に行ってください'},409);
   }
   const before={table:item.table,partySize:item.partySize,ids:item.ids,names:item.names};
   const sameSelection=Number(item.partySize)===partySize&&JSON.stringify((item.ids||[]).map(String).sort())===JSON.stringify([...ids].sort());
@@ -617,8 +622,15 @@ if(path.startsWith('/photo/')){
   const attendance=await readAttendance(env,today,casts);
   const earlier=list.filter(r=>r.id!==item.id&&r.status!=='cancel'&&r.time<item.time);
   const sales=JSON.parse(await env.KISS_DATA.get('photo:previous-sales')||'{}');
-  item.schedule=makePhotoSchedule(item,casts.map(c=>({...c,attending:attendance[c.id]!==false})),earlier,sales,JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'));
-  await env.KISS_DATA.put('photo:requests',JSON.stringify(list));
+  if(!moving)item.schedule=makePhotoSchedule(item,casts.map(c=>({...c,attending:attendance[c.id]!==false})),earlier,sales,JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'));
+  if(moving&&env.VISITS_DB){
+   const exists=await env.VISITS_DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='service_logs'").first();
+   if(exists)await env.VISITS_DB.prepare('UPDATE service_logs SET table_no=? WHERE request_id=? AND ended IS NULL').bind(table,String(item.id)).run();
+  }
+  try{await env.KISS_DATA.put('photo:requests',JSON.stringify(list));}catch(e){
+   if(moving&&env.VISITS_DB){const exists=await env.VISITS_DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='service_logs'").first();if(exists)await env.VISITS_DB.prepare('UPDATE service_logs SET table_no=? WHERE request_id=? AND ended IS NULL AND table_no=?').bind(String(before.table),String(item.id),table).run();}
+   throw e;
+  }
   return photoResponse({ok:true,item});
  }
  if(path==='/photo/status'&&req.method==='POST'){
