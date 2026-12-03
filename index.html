@@ -210,7 +210,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
   $("logoutBtn").addEventListener("click", () => signOut(auth));
 
   onAuthStateChanged(auth, (user) => {
-    if(user){
+    if(user && user.email === SHARED_LOGIN_EMAIL){
       $("loginPanel").classList.add("hidden");
       $("appPanel").classList.remove("hidden");
       $("logoutBtn").classList.remove("hidden");
@@ -225,6 +225,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       if(unsubscribe){ unsubscribe(); unsubscribe = null; }
       inventory = [];
       renderItems();
+      if(user) setLoginStatus("現在は管理者アカウントでログイン中です。在庫管理用スタッフ認証に切り替えてください。", true);
     }
   });
 
