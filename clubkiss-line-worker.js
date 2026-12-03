@@ -268,6 +268,22 @@ if(path.startsWith('/photo/')){
   const active=list.find(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day&&Number(r.time)>closedAt);
   return photoResponse({occupied:!!active,table});
  }
+ if(path==='/photo/visit-delete'&&req.method==='POST'){
+  const data=await req.json().catch(()=>({}));
+  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
+  if(!env.VISITS_DB)return photoResponse({error:'実績DB未接続'},503);
+  const id=String(data.id||''),revision=Number(data.revision),date=String(data.date||'');
+  if(!id||!Number.isInteger(revision)||revision<1)return photoResponse({error:'実績情報が不正です'},400);
+  const db=env.VISITS_DB,old=await db.prepare('SELECT payload,revision FROM manual_visits WHERE id=? AND business_date=?').bind(id,date).first();
+  if(!old||old.revision!==revision)return photoResponse({error:'実績が変更されています。再読み込みしてください'},409);
+  try{
+   const audit=db.prepare('INSERT INTO manual_visit_audit(visit_id,revision,payload,updated_at) SELECT id,revision+1,?,? FROM manual_visits WHERE id=? AND revision=? AND business_date=?').bind(JSON.stringify({...JSON.parse(old.payload),deleted:true}),Date.now(),id,revision,date);
+   const del=db.prepare('DELETE FROM manual_visits WHERE id=? AND revision=? AND business_date=?').bind(id,revision,date);
+   const results=await db.batch([audit,del]);
+   if(!results[1].meta.changes)return photoResponse({error:'実績が変更されています'},409);
+   return photoResponse({ok:true,lineSent:false});
+  }catch(e){return photoResponse({error:'削除できませんでした。再読み込みしてください'},409)}
+ }
  if(path==='/photo/past-special-edit'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
