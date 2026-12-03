@@ -580,7 +580,12 @@ if(path.startsWith('/photo/')){
   const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
   if(ids.some(id=>!casts.some(c=>c.id===id&&c.active!==false)))return photoResponse({error:'キャストが見つかりません'},400);
   const today=photoBusinessDay();
-  if(list.some(r=>r.id!==item.id&&r.status!=='cancel'&&String(r.table)===table&&photoBusinessDay(r.time)===today))return photoResponse({error:table+'は受付済みです'},409);
+  if(String(item.table)!==table){
+   const closedAt=Number(await env.KISS_DATA.get('photo:closed:'+today+':'+table)||0);
+   const named=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+today)||'[]');
+   if(list.some(r=>r.id!==item.id&&r.status!=='cancel'&&String(r.table)===table&&photoBusinessDay(r.time)===today&&Number(r.time)>closedAt)||named.some(r=>String(r.table)===table&&Number(r.time)>closedAt))return photoResponse({error:table+'は受付済みです'},409);
+   if(Number(item.time)<=closedAt)return photoResponse({error:'移動先の退卓履歴と受付時刻が重なるため、安全のため移動できません'},409);
+  }
   if(String(item.table)!==table&&env.VISITS_DB){
    const exists=await env.VISITS_DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='service_logs'").first();
    if(exists){const active=await env.VISITS_DB.prepare('SELECT id FROM service_logs WHERE request_id=? AND ended IS NULL LIMIT 1').bind(String(item.id)).first();if(active)return photoResponse({error:'接客中の記録があります。終了してから卓を変更してください'},409);}
