@@ -87,7 +87,15 @@ async function sendFinishedPhotoSchedules(env,now=Date.now()){
  }
  if(!pushed.length)return;
  await env.KISS_DATA.put(key,JSON.stringify(notifications.slice(-300)));
- await Promise.allSettled(pushed.map(async x=>{await env.KISS_DATA.put('photo:finish-sent:'+x.sourceRequestId,'1',{expirationTtl:172800});await sendOrderPush(env,x)}));
+ await Promise.allSettled(pushed.map(async x=>{
+  if(env.VISITS_DB){
+   await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS finish_push_claims (id TEXT PRIMARY KEY, claimed INTEGER NOT NULL)').run();
+   const claim=await env.VISITS_DB.prepare('INSERT INTO finish_push_claims(id,claimed) VALUES(?,?) ON CONFLICT(id) DO NOTHING').bind(x.id,Date.now()).run();
+   if(!claim.meta.changes)return;
+  }
+  await env.KISS_DATA.put('photo:finish-sent:'+x.sourceRequestId,'1',{expirationTtl:172800});
+  await sendOrderPush(env,x);
+ }));
 }
 export default {async scheduled(event,env,ctx){ctx.waitUntil(sendFinishedPhotoSchedules(env,event.scheduledTime||Date.now()))},async fetch(req,env,ctx){
 const url=new URL(req.url),path=url.pathname;
