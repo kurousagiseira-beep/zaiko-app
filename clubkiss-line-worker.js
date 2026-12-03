@@ -423,6 +423,37 @@ if(path.startsWith('/photo/')){
   }
   return photoResponse({month,sales:JSON.parse(await env.KISS_DATA.get('photo:previous-sales')||'{}'),rankOrder:JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'),featureVersion:'rank-order-v2'});
  }
+ if((path==='/photo/visit-history'||path==='/photo/visit-save')&&req.method==='POST'){
+  const data=await req.json().catch(()=>({}));
+  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!env.VISITS_DB)return photoResponse({error:'実績DB未接続'},503);
+  const date=String(data.date||'');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return photoResponse({error:'日付が不正です'},400);
+  if(path==='/photo/visit-history'){
+   const rows=await env.VISITS_DB.prepare('SELECT payload,revision FROM manual_visits WHERE business_date=? ORDER BY updated_at').bind(date).all();
+   const dayOf=t=>new Date(Number(t)+9*3600000).toISOString().slice(0,10);
+   const requests=(await readPhotoRequests(env)).filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
+   const history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]').filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
+   return photoResponse({requests,history,manualVisits:rows.results.map(x=>({...JSON.parse(x.payload),revision:x.revision})),manualStorage:true});
+  }
+  const id=String(data.id||''),clock=String(data.clock||''),table=String(data.table||''),partySize=Number(data.partySize);
+  if(!/^[a-f0-9-]{36}$/i.test(id)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)||!(await photoTableAllowed(env,table))||!Number.isInteger(partySize)||partySize<1||partySize>20)return photoResponse({error:'入力内容を確認してください'},400);
+  const ids=Array.isArray(data.ids)?[...new Set(data.ids.map(String))]:[],sendCastId=String(data.sendCastId||''),drinkCastId=String(data.drinkCastId||'');
+  const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]'),nameOf=id=>casts.find(c=>String(c.id)===id)?.name;
+  if(ids.length>3||[...ids,sendCastId,drinkCastId].filter(Boolean).some(id=>!nameOf(id)))return photoResponse({error:'キャストを確認してください'},400);
+  const payload=JSON.stringify({id,date,clock,time:Date.parse(date+'T'+clock+':00+09:00'),table,partySize,ids,names:ids.map(nameOf),sendCastId,sendName:nameOf(sendCastId)||'',drinkCastId,drinkName:nameOf(drinkCastId)||''});
+  const old=await env.VISITS_DB.prepare('SELECT payload,revision FROM manual_visits WHERE id=?').bind(id).first();
+  if(old?.payload===payload)return photoResponse({ok:true,lineSent:false,revision:old.revision});
+  const expected=Number(data.revision||0),now=Date.now();
+  if((old?.revision||0)!==expected)return photoResponse({error:'他の端末で更新されました。再読込してください'},409);
+  const revision=expected+1;
+  try{
+   const write=expected===0?env.VISITS_DB.prepare('INSERT INTO manual_visits(id,business_date,payload,revision,updated_at) VALUES(?,?,?,?,?)').bind(id,date,payload,revision,now):env.VISITS_DB.prepare('UPDATE manual_visits SET business_date=?,payload=?,revision=?,updated_at=? WHERE id=? AND revision=?').bind(date,payload,revision,now,id,expected);
+   const audit=env.VISITS_DB.prepare('INSERT INTO manual_visit_audit(visit_id,revision,payload,updated_at) VALUES(?,?,?,?)').bind(id,revision,payload,now);
+   await env.VISITS_DB.batch([audit,write]);
+   return photoResponse({ok:true,lineSent:false,revision});
+  }catch(e){return photoResponse({error:'保存競合またはDBエラー。再読込してください'},409)}
+ }
  if(path==='/photo/all-rankings'&&(req.method==='POST'||req.method==='GET')){
   const data=req.method==='GET'?{month:new URL(req.url).searchParams.get('month')}:await req.json().catch(()=>({}));
   if(req.method==='POST'&&(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN))return photoResponse({error:'スタッフPINが違います'},401);
