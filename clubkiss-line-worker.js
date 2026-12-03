@@ -433,18 +433,28 @@ if(path.startsWith('/photo/')){
   try{
    await db.prepare('CREATE TABLE IF NOT EXISTS service_logs (id TEXT PRIMARY KEY, request_id TEXT NOT NULL, table_no TEXT NOT NULL, cast_name TEXT NOT NULL, business_date TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER)').run();
    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS service_one_active ON service_logs(cast_name) WHERE ended IS NULL').run();
+   await db.prepare('CREATE TABLE IF NOT EXISTS service_outcomes (request_id TEXT PRIMARY KEY, send_name TEXT NOT NULL, drink_name TEXT NOT NULL, updated INTEGER NOT NULL)').run();
    const day=photoBusinessDay();
+   if(data.action==='outcome'){
+    const id=String(data.request||''),send=String(data.send||''),drink=String(data.drink||'');
+    const request=(await readPhotoRequests(env)).find(r=>String(r.id)===id&&r.status!=='cancel');
+    const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
+    if(!request||!send||!drink||[send,drink].some(n=>n!=='__none__'&&!casts.some(c=>c.name===n)))return photoResponse({error:'受付と結果を確認してください'},400);
+    await db.prepare('INSERT INTO service_outcomes(request_id,send_name,drink_name,updated) VALUES(?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET send_name=excluded.send_name,drink_name=excluded.drink_name,updated=excluded.updated').bind(id,send,drink,Date.now()).run();
+    return photoResponse({ok:true});
+   }
    if(data.action==='month'){
     const month=String(data.month||'');
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return photoResponse({error:'集計月が不正です'},400);
     const stats=await db.prepare('SELECT cast_name AS name, COUNT(*) AS visits, COUNT(DISTINCT request_id) AS groups, SUM(ended-started) AS totalMs FROM service_logs WHERE business_date LIKE ? AND ended IS NOT NULL AND ended>=started GROUP BY cast_name ORDER BY totalMs DESC').bind(month+'-%').all();
     const history=await db.prepare('SELECT request_id AS request,table_no AS tableNo,cast_name AS name,business_date AS day,started AS start,ended AS end FROM service_logs WHERE business_date LIKE ? ORDER BY started DESC LIMIT 5001').bind(month+'-%').all();
-    return photoResponse({ok:true,month,stats:stats.results,history:history.results.slice(0,5000),historyTruncated:history.results.length>5000});
+    const rates=await db.prepare('SELECT l.cast_name AS name, COUNT(DISTINCT o.request_id) AS confirmed, COUNT(DISTINCT CASE WHEN o.send_name=l.cast_name THEN o.request_id END) AS sends, COUNT(DISTINCT CASE WHEN o.drink_name=l.cast_name THEN o.request_id END) AS drinks FROM service_logs l LEFT JOIN service_outcomes o ON o.request_id=l.request_id WHERE l.business_date LIKE ? AND l.ended IS NOT NULL GROUP BY l.cast_name').bind(month+'-%').all();
+    return photoResponse({ok:true,month,rates:rates.results,stats:stats.results,history:history.results.slice(0,5000),historyTruncated:history.results.length>5000});
    }
    if(data.action==='start'||data.action==='end'){
     const request=(await readPhotoRequests(env)).find(r=>r.id===data.request&&r.status!=='cancel');
     const name=String(data.name||'');
-    if(!request||!(request.schedule||[]).some(x=>x.name===name))return photoResponse({error:'受付・キャストを確認してください'},400);
+    if(!request||!(request.schedule||[]).some(x=>String(x.name||'').split(/[・、＋+＆&]/).map(n=>n.trim()).includes(name)))return photoResponse({error:'受付・キャストを確認してください'},400);
     if(data.action==='start'){
      if(photoBusinessDay(request.time)!==day)return photoResponse({error:'営業日が違います'},409);
      await db.prepare('INSERT INTO service_logs(id,request_id,table_no,cast_name,business_date,started) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),request.id,String(request.table),name,day,Date.now()).run();
