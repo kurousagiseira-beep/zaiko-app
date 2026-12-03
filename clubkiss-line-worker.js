@@ -630,7 +630,7 @@ if(path.startsWith('/photo/')){
   for(const x of history)if(Number.isFinite(Number(x.time)))available.add(monthOf(x.time));
   const namedById=new Map();
   if(env.VISITS_DB){await env.VISITS_DB.prepare('CREATE TABLE IF NOT EXISTS named_visit_archive (id TEXT PRIMARY KEY, business_date TEXT NOT NULL, payload TEXT NOT NULL)').run();const rows=await env.VISITS_DB.prepare('SELECT business_date,payload FROM named_visit_archive').all();for(const row of rows.results){const v=JSON.parse(row.payload);namedById.set(v.id,v);available.add(row.business_date.slice(0,7));}}
-  for(let offset=0;offset<3;offset++){const day=photoBusinessDay(Date.now()-offset*86400000);const rows=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+day)||'[]');for(const v of rows){if(v.id&&!namedById.has(v.id))namedById.set(v.id,v);available.add(day.slice(0,7));}}
+  for(let offset=0;offset<3;offset++){const day=photoBusinessDay(Date.now()-offset*86400000);const rows=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+day)||'[]');for(const v of rows){if(v.id&&!namedById.has(v.id)){namedById.set(v.id,v);if(env.VISITS_DB)await env.VISITS_DB.prepare('INSERT OR IGNORE INTO named_visit_archive(id,business_date,payload) VALUES(?,?,?)').bind(String(v.id),day,JSON.stringify(v)).run();}available.add(day.slice(0,7));}}
   const months=[...available].sort().reverse();
   const selected=typeof data.month==='string'&&/^\d{4}-\d{2}$/.test(data.month)?data.month:currentMonth;
   if(!months.includes(selected))return photoResponse({error:'この月の集計データはありません',months},404);
