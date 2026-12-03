@@ -151,9 +151,11 @@ if(path.startsWith('/photo/')){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
   const tables=await photoTableList(env),day=photoBusinessDay(),list=await readPhotoRequests(env);
+  const named=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+day)||'[]');
+  const entries=[...list,...named.map(x=>({...x,names:[x.castName],partySize:null,status:'done'}))];
   const closed=await Promise.all(tables.map(t=>env.KISS_DATA.get('photo:closed:'+day+':'+t)));
   const manual=JSON.parse(await env.KISS_DATA.get('photo:table-manual:'+day)||'{}');
-  return photoResponse({tables:tables.map((table,i)=>{const latest=list.filter(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];const occupied=!!latest&&(!closed[i]||Number(closed[i])<latest.time);return {table,occupied:manual[table]?.occupied??occupied,partySize:manual[table]?.partySize??latest?.partySize??null,castNames:manual[table]?.castNames??latest?.names??[],note:manual[table]?.note??'',manual:!!manual[table]}})});
+  return photoResponse({tables:tables.map((table,i)=>{const latest=entries.filter(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];const occupied=!!latest&&(!closed[i]||Number(closed[i])<latest.time);return {table,occupied:manual[table]?.occupied??occupied,partySize:manual[table]?.partySize??(occupied?latest?.partySize:null)??null,castNames:manual[table]?.castNames??(occupied?latest?.names:[])??[],note:manual[table]?.note??'',manual:!!manual[table]}})});
  }
  if(path==='/photo/table-details-update'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
@@ -168,10 +170,12 @@ if(path.startsWith('/photo/')){
   const day=photoBusinessDay();
   const tables=await photoTableList(env);
   const list=await readPhotoRequests(env);
+  const named=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+day)||'[]');
+  const entries=[...list,...named.map(x=>({...x,names:[x.castName],partySize:null,status:'done'}))];
   const closed=await Promise.all(tables.map(t=>env.KISS_DATA.get('photo:closed:'+day+':'+t)));
   const manual=JSON.parse(await env.KISS_DATA.get('photo:table-manual:'+day)||'{}');
   return photoResponse({tables:Object.fromEntries(tables.map((t,i)=>{
-    const latest=list.filter(r=>String(r.table)===t&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];
+    const latest=entries.filter(r=>String(r.table)===t&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];
     return [t,manual[t]?.occupied??(!!latest&&(!closed[i]||Number(closed[i])<latest.time))];
   }))});
  }
