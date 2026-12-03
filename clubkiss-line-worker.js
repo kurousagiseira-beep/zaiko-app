@@ -572,7 +572,8 @@ if(path.startsWith('/photo/')){
   if(ids.length>3||[...ids,sendCastId,drinkCastId].filter(Boolean).some(id=>!nameOf(id)))return photoResponse({error:'キャストを確認してください'},400);
   const guests=data.guests;
   if(guests!==undefined&&(!Array.isArray(guests)||guests.length!==partySize||guests.some(g=>!g||!Array.isArray(g.ids)||g.ids.length>3||new Set(g.ids).size!==g.ids.length||[...g.ids,g.sendCastId,g.drinkCastId].filter(Boolean).some(id=>typeof id!=='string'||!nameOf(id)))))return photoResponse({error:'お客様別の指名内容を確認してください'},400);
-  const guestDetails=guests?.map(g=>({ids:g.ids,names:g.ids.map(nameOf),sendCastId:g.sendCastId||'',sendName:nameOf(g.sendCastId)||'',drinkCastId:g.drinkCastId||'',drinkName:nameOf(g.drinkCastId)||''}));
+  if(guests?.some(g=>g.newCastId&&(typeof g.newCastId!=='string'||!nameOf(g.newCastId)||g.ids.length)))return photoResponse({error:'写真指名と新規指名はどちらかを選択してください'},400);
+  const guestDetails=guests?.map(g=>({newCastId:g.newCastId||'',newName:nameOf(g.newCastId)||'',ids:g.ids,names:g.ids.map(nameOf),sendCastId:g.sendCastId||'',sendName:nameOf(g.sendCastId)||'',drinkCastId:g.drinkCastId||'',drinkName:nameOf(g.drinkCastId)||''}));
   const payload=JSON.stringify({guests:guestDetails,id,date,clock,time:Date.parse(date+'T'+clock+':00+09:00')+(clock<'18:00'?86400000:0),table,partySize,ids,names:guestDetails?[...new Set(guestDetails.flatMap(g=>g.names))]:ids.map(nameOf),sendCastId,sendName:nameOf(sendCastId)||'',drinkCastId,drinkName:nameOf(drinkCastId)||''});
   const old=await env.VISITS_DB.prepare('SELECT payload,revision FROM manual_visits WHERE id=?').bind(id).first();
   if(old?.payload===payload)return photoResponse({ok:true,lineSent:false,revision:old.revision});
@@ -601,7 +602,7 @@ if(path.startsWith('/photo/')){
   const months=[...available].sort().reverse();
   const selected=typeof data.month==='string'&&/^\d{4}-\d{2}$/.test(data.month)?data.month:currentMonth;
   if(!months.includes(selected))return photoResponse({error:'この月の集計データはありません',months},404);
-  const rankings={photo:{},send:{},drink:{}},totals={photo:0,send:0,drink:0},newGuests={groups:0,people:0};
+  const rankings={photo:{},new:{},send:{},drink:{}},totals={photo:0,new:0,send:0,drink:0},newGuests={groups:0,people:0};
   const count=(key,name)=>{rankings[key][name]=(rankings[key][name]||0)+1;totals[key]++};
   for(const r of requests){
    if(r.status==='cancel'||monthOf(r.time)!==selected)continue;
@@ -616,7 +617,7 @@ if(path.startsWith('/photo/')){
    const key=x.kind==='送り指名'?'send':x.kind==='飲み直し'?'drink':null;
    if(key)count(key,x.castName||String(x.castId));
   }
-  for(const v of manualVisits){if(v.date.slice(0,7)!==selected)continue;newGuests.groups++;newGuests.people+=Number(v.partySize)||0;for(const g of v.guests||[v]){for(const name of g.names||[])count('photo',name);if(g.sendName)count('send',g.sendName);if(g.drinkName)count('drink',g.drinkName);}}
+  for(const v of manualVisits){if(v.date.slice(0,7)!==selected)continue;newGuests.groups++;newGuests.people+=Number(v.partySize)||0;for(const g of v.guests||[v]){for(const name of g.names||[])count('photo',name);if(g.newName)count('new',g.newName);if(g.sendName)count('send',g.sendName);if(g.drinkName)count('drink',g.drinkName);}}
   return photoResponse({month:selected,months,rankings,totals,newGuests,limitedHistory:true,requestHistoryLimit:200,specialHistoryLimit:200});
  }
  if(path==='/photo/firebase-session'&&req.method==='POST'){
