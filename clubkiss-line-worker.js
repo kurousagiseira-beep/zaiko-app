@@ -328,9 +328,10 @@ if(path.startsWith('/photo/')){
   if(rate>=8)return photoResponse({error:'送信回数が多すぎます。しばらくお待ちください'},429);
   const historyKey='photo:named:history:'+day;
   const history=JSON.parse(await env.KISS_DATA.get(historyKey)||'[]');
-  if(history.some(x=>x.table===table))return photoResponse({error:'この卓は本日すでに新規指名を受付済みです。スタッフに確認してください'},409);
+  const closedAt=Number(await env.KISS_DATA.get('photo:closed:'+day+':'+table)||0);
+  if(history.some(x=>x.table===table&&Number(x.time)>closedAt))return photoResponse({error:'この卓は本日すでに新規指名を受付済みです。スタッフに確認してください'},409);
   const existing=await readPhotoRequests(env);
-  if(existing.some(x=>String(x.table)===table&&x.status!=='cancel'&&photoBusinessDay(x.time)===day))return photoResponse({error:'この卓は本日すでに受付済みです'},409);
+  if(existing.some(x=>String(x.table)===table&&x.status!=='cancel'&&photoBusinessDay(x.time)===day&&Number(x.time)>closedAt))return photoResponse({error:'この卓は本日すでに受付済みです'},409);
   const softDrinks=['オレンジジュース','アップルジュース','パイナップルジュース','コーラ','レッドブル'];
   const quantity=softDrinks.includes(can)?1:2;
   const id=crypto.randomUUID(),time=Date.now();
@@ -370,6 +371,8 @@ if(path.startsWith('/photo/')){
   const item={id:crypto.randomUUID(),ids,names:ids.map(id=>casts.find(c=>c.id===id).name),table,partySize,guestSelections:groupIds,status:'pending',time:Date.now()};
   const list=await readPhotoRequests(env);
   const closedAt=Number(await env.KISS_DATA.get('photo:closed:'+today+':'+table)||0);
+  const namedHistory=JSON.parse(await env.KISS_DATA.get('photo:named:history:'+today)||'[]');
+  if(namedHistory.some(x=>String(x.table)===table&&Number(x.time)>closedAt))return photoResponse({error:'この卓は新規指名を受付済みです'},409);
   if(list.some(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===today&&Number(r.time)>closedAt))return photoResponse({error:table+'は本日すでに受付済みです。スタッフに確認してください'},409);
   const sales=JSON.parse(await env.KISS_DATA.get('photo:previous-sales')||'{}');
   item.schedule=makePhotoSchedule(item,casts.map(c=>({...c,attending:attendance[String(c.id)]!==false})),list.filter(r=>r.status!=='cancel'),sales,JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'));
