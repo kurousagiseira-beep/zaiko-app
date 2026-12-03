@@ -369,6 +369,7 @@ if(path.startsWith('/photo/')){
   if(ids.some(id=>attendance[id]===false))return photoResponse({error:'休みのキャストは写真指名できません。画面を更新してください'},409);
   const item={id:crypto.randomUUID(),ids,names:ids.map(id=>casts.find(c=>c.id===id).name),table,partySize,guestSelections:groupIds,status:'pending',time:Date.now()};
   const list=await readPhotoRequests(env);
+  const closedAt=Number(await env.KISS_DATA.get('photo:closed:'+today+':'+table)||0);
   if(list.some(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===today&&Number(r.time)>closedAt))return photoResponse({error:table+'は本日すでに受付済みです。スタッフに確認してください'},409);
   const sales=JSON.parse(await env.KISS_DATA.get('photo:previous-sales')||'{}');
   item.schedule=makePhotoSchedule(item,casts.map(c=>({...c,attending:attendance[String(c.id)]!==false})),list.filter(r=>r.status!=='cancel'),sales,JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'));
