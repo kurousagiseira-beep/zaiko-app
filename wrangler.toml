@@ -6,5 +6,10 @@ compatibility_date = "2026-11-01"
 binding = "KISS_DATA"
 id = "22cdfa8794bf42d5b1e76e85b9e3d49d"
 
+[[d1_databases]]
+binding = "VISITS_DB"
+database_name = "clubkiss-visits"
+database_id = "ec30e40b-12d8-4732-9933-c1efa57b611a"
+
 [triggers]
 crons = ["* * * * *"]
