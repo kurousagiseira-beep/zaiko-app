@@ -260,7 +260,7 @@ if(path.startsWith('/photo/')){
   if(!groupId)return photoResponse({error:'LINEグループが未登録です'},409);
   const historyKey='photo:special:history',history=JSON.parse(await env.KISS_DATA.get(historyKey)||'[]');
   const correctionId=String(data.correctionId||'');
-  const previous=correctionId?history.find(x=>x.id===correctionId&&x.table===table):null;
+  const previous=correctionId?history.find(x=>x.id===correctionId&&x.table===table&&(!x.requestId||String(x.requestId)===String(latest.id))):null;
   if(correctionId&&(!previous||previous.correctedBy))return photoResponse({error:'変更元の通知が見つからないか、すでに変更されています。履歴を更新してください'},409);
   if(previous&&previous.kind===kind&&previous.castId===castId)return photoResponse({error:'変更前と同じ内容です'},400);
   const message=previous?['🔄 CLUB KISS｜送り・飲み直し【変更通知】','卓番号：'+(table.startsWith('VIP')?table:table+'卓'),'変更前：'+previous.castName+'／'+previous.kind,'変更後：'+cast.name+'／'+kind,'※前の通知は変更されました。最新の内容を優先してください'].join('\\n'):['🔔 CLUB KISS｜'+kind+'通知','卓番号：'+(table.startsWith('VIP')?table:table+'卓'),'指名キャスト：'+cast.name,'内容：'+kind].join('\n');
@@ -268,7 +268,7 @@ if(path.startsWith('/photo/')){
   if(!line.ok)return photoResponse({error:'LINE通知に失敗しました。再送前にLINEを確認してください'},502);
   const now=Date.now(),id=crypto.randomUUID();
   if(previous)previous.correctedBy=id;
-  history.push({id,table,kind,castId,castName:cast.name,time:now,correctionOf:previous?.id||null});
+  history.push({id,table,kind,castId,castName:cast.name,time:now,requestId:previous?.requestId||latest.id,correctionOf:previous?.id||null});
   await env.KISS_DATA.put(historyKey,JSON.stringify(history.slice(-200)));
   return photoResponse({ok:true,id,table,kind,castName:cast.name,corrected:!!previous});
  }
@@ -510,7 +510,7 @@ if(path.startsWith('/photo/')){
   const today=photoBusinessDay();
   const currentMonth=today.slice(0,7);
   const requests=await readPhotoRequests(env),history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]');
-  const monthOf=time=>new Date(Number(time)+9*3600000).toISOString().slice(0,7);
+  const monthOf=time=>Number.isFinite(Number(time))?photoBusinessDay(Number(time)).slice(0,7):'';
   const manualRows=env.VISITS_DB?await env.VISITS_DB.prepare('SELECT payload FROM manual_visits').all():{results:[]};
   const manualVisits=manualRows.results.map(x=>JSON.parse(x.payload));
   const available=new Set([currentMonth,...manualVisits.map(v=>v.date.slice(0,7))]);
