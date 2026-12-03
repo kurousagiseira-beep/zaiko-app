@@ -441,7 +441,10 @@ if(path.startsWith('/photo/')){
   const ids=Array.isArray(data.ids)?[...new Set(data.ids.map(String))]:[],sendCastId=String(data.sendCastId||''),drinkCastId=String(data.drinkCastId||'');
   const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]'),nameOf=id=>casts.find(c=>String(c.id)===id)?.name;
   if(ids.length>3||[...ids,sendCastId,drinkCastId].filter(Boolean).some(id=>!nameOf(id)))return photoResponse({error:'キャストを確認してください'},400);
-  const payload=JSON.stringify({id,date,clock,time:Date.parse(date+'T'+clock+':00+09:00'),table,partySize,ids,names:ids.map(nameOf),sendCastId,sendName:nameOf(sendCastId)||'',drinkCastId,drinkName:nameOf(drinkCastId)||''});
+  const guests=data.guests;
+  if(guests!==undefined&&(!Array.isArray(guests)||guests.length!==partySize||guests.some(g=>!g||!Array.isArray(g.ids)||g.ids.length>3||new Set(g.ids).size!==g.ids.length||[...g.ids,g.sendCastId,g.drinkCastId].filter(Boolean).some(id=>typeof id!=='string'||!nameOf(id)))))return photoResponse({error:'お客様別の指名内容を確認してください'},400);
+  const guestDetails=guests?.map(g=>({ids:g.ids,names:g.ids.map(nameOf),sendCastId:g.sendCastId||'',sendName:nameOf(g.sendCastId)||'',drinkCastId:g.drinkCastId||'',drinkName:nameOf(g.drinkCastId)||''}));
+  const payload=JSON.stringify({guests:guestDetails,id,date,clock,time:Date.parse(date+'T'+clock+':00+09:00'),table,partySize,ids,names:ids.map(nameOf),sendCastId,sendName:nameOf(sendCastId)||'',drinkCastId,drinkName:nameOf(drinkCastId)||''});
   const old=await env.VISITS_DB.prepare('SELECT payload,revision FROM manual_visits WHERE id=?').bind(id).first();
   if(old?.payload===payload)return photoResponse({ok:true,lineSent:false,revision:old.revision});
   const expected=Number(data.revision||0),now=Date.now();
@@ -484,7 +487,7 @@ if(path.startsWith('/photo/')){
    const key=x.kind==='送り指名'?'send':x.kind==='飲み直し'?'drink':null;
    if(key)count(key,x.castName||String(x.castId));
   }
-  for(const v of manualVisits){if(v.date.slice(0,7)!==selected)continue;newGuests.groups++;newGuests.people+=Number(v.partySize)||0;for(const name of v.names||[])count('photo',name);if(v.sendName)count('send',v.sendName);if(v.drinkName)count('drink',v.drinkName);}
+  for(const v of manualVisits){if(v.date.slice(0,7)!==selected)continue;newGuests.groups++;newGuests.people+=Number(v.partySize)||0;for(const g of v.guests||[v]){for(const name of g.names||[])count('photo',name);if(g.sendName)count('send',g.sendName);if(g.drinkName)count('drink',g.drinkName);}}
   return photoResponse({month:selected,months,rankings,totals,newGuests,limitedHistory:true,requestHistoryLimit:200,specialHistoryLimit:200});
  }
  if(path==='/photo/requests'&&req.method==='POST'){
