@@ -563,6 +563,18 @@ if(path.startsWith('/photo/')){
   for(const v of manualVisits){if(v.date.slice(0,7)!==selected)continue;newGuests.groups++;newGuests.people+=Number(v.partySize)||0;for(const g of v.guests||[v]){for(const name of g.names||[])count('photo',name);if(g.sendName)count('send',g.sendName);if(g.drinkName)count('drink',g.drinkName);}}
   return photoResponse({month:selected,months,rankings,totals,newGuests,limitedHistory:true,requestHistoryLimit:200,specialHistoryLimit:200});
  }
+ if(path==='/photo/firebase-session'&&req.method==='POST'){
+  const data=await req.json().catch(()=>({}));
+  const token=typeof data.idToken==='string'?data.idToken:'';
+  if(!token||token.length>8192)return photoResponse({error:'認証情報がありません'},401);
+  try{
+   const lookup=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyDrIO42RKi0oyjkXO-z3uH7eJcuLR8_Ils',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:token})});
+   if(!lookup.ok)return photoResponse({error:'Firebase認証を確認できません'},401);
+   const result=await lookup.json(),user=result.users?.[0];
+   if(!user||user.disabled||!['kurousagiseira+staff@gmail.com','kurousagiseira@gmail.com'].includes(user.email))return photoResponse({error:'利用権限がありません'},403);
+   return photoResponse({ok:true,role:user.email==='kurousagiseira@gmail.com'?'admin':'staff'});
+  }catch(e){return photoResponse({error:'認証サービスに接続できません'},503)}
+ }
  if(path==='/photo/requests'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
