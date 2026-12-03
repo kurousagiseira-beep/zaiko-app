@@ -23,10 +23,10 @@ function photoResponse(obj,status=200){return response(obj,status,photoCors)}
 function photoClock(m){return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
 function makePhotoSchedule(item,casts,previous,sales={},rankOrder=[]){
  const jp=new Date(item.time+9*3600000);
- const day=jp.toISOString().slice(0,10);
+ const day=photoBusinessDay(item.time);
  let minute=jp.getUTCHours()*60+jp.getUTCMinutes()+3+(jp.getUTCSeconds()>0?1:0);
- const sameDay=previous.filter(r=>r.schedule?.length&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day);
- for(const r of sameDay){const end=r.schedule.reduce((m,x)=>Math.max(m,Number(x.endMinute)||0),0);minute=Math.max(minute,end)}
+ const sameDay=previous.filter(r=>r.schedule?.length&&photoBusinessDay(r.time)===day);
+ for(const r of sameDay){const end=r.schedule.reduce((m,x)=>Math.max(m,Number(x.endMinute)||0),0);minute=Math.max(minute,end+Math.round((Date.parse(new Date(r.time+9*3600000).toISOString().slice(0,10))-Date.parse(jp.toISOString().slice(0,10)))/60000))}
  const chosen=new Set(item.ids.map(String));
  const registered=casts.filter(c=>c.name&&String(c.name).trim()&&c.attending!==false);
  const priority=registered.filter(c=>chosen.has(String(c.id)));
@@ -44,7 +44,7 @@ function makePhotoSchedule(item,casts,previous,sales={},rankOrder=[]){
  groups.forEach((group,i)=>{const startMinute=minute;minute+=durations[i];for(const c of group)schedule.push({name:c.name,start:photoClock(startMinute),end:photoClock(minute),startMinute,endMinute:minute,priority:chosen.has(String(c.id)),duration:durations[i]})});
  return schedule;
 }
-function photoBusinessDay(now=Date.now()){return new Date(now+9*3600000-5*3600000).toISOString().slice(0,10)}
+function photoBusinessDay(now=Date.now()){return new Date(now-9*3600000).toISOString().slice(0,10)}
 async function readAttendance(env,day,casts){
  const key='photo:attendance:'+day;
  const state=JSON.parse(await env.KISS_DATA.get(key)||'{}');
@@ -81,7 +81,7 @@ async function sendFinishedPhotoSchedules(env,now=Date.now()){
  const pushed=[];
  for(const {request:r,endAt} of due){
   const id='finish:'+r.id;
-  if(notifications.some(x=>x.id===id))continue;
+  if(notifications.some(x=>x.id===id)||await env.KISS_DATA.get('photo:finish-deleted:'+r.id))continue;
   const notice={id,type:'新規接客時間終了',table:r.table,castName:'送り確認をお願いします',time:endAt,ackAt:null,sourceRequestId:r.id};
   notifications.push(notice);pushed.push(notice);
  }
@@ -144,34 +144,34 @@ if(path.startsWith('/photo/')){
   const tables=Array.isArray(data.tables)?data.tables.map(x=>String(x).trim().toUpperCase()):[];
   if(!tables.length||tables.length>80||new Set(tables).size!==tables.length||tables.some(t=>!validPhotoTable(t)))return photoResponse({error:'席番号が不正です。1〜999卓またはVIP1〜VIP999で重複なく登録してください'},400);
   const old=await photoTableList(env),removed=old.filter(t=>!tables.includes(t));
-  if(removed.length){const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10),requests=await readPhotoRequests(env);const active=requests.filter(r=>r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day&&removed.includes(String(r.table)));if(active.length)return photoResponse({error:'本日受付済みの席（'+[...new Set(active.map(r=>r.table))].join('・')+'）は削除・変更できません。先に受付内容を修正してください'},409)}
+  if(removed.length){const day=photoBusinessDay(),requests=await readPhotoRequests(env);const active=requests.filter(r=>r.status!=='cancel'&&photoBusinessDay(r.time)===day&&removed.includes(String(r.table)));if(active.length)return photoResponse({error:'本日受付済みの席（'+[...new Set(active.map(r=>r.table))].join('・')+'）は削除・変更できません。先に受付内容を修正してください'},409)}
   await env.KISS_DATA.put('photo:table-config',JSON.stringify(tables));return photoResponse({ok:true,tables});
  }
  if(path==='/photo/table-details'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
-  const tables=await photoTableList(env),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10),list=await readPhotoRequests(env);
+  const tables=await photoTableList(env),day=photoBusinessDay(),list=await readPhotoRequests(env);
   const closed=await Promise.all(tables.map(t=>env.KISS_DATA.get('photo:closed:'+day+':'+t)));
   const manual=JSON.parse(await env.KISS_DATA.get('photo:table-manual:'+day)||'{}');
-  return photoResponse({tables:tables.map((table,i)=>{const latest=list.filter(r=>String(r.table)===table&&r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day).sort((a,b)=>b.time-a.time)[0];const occupied=!!latest&&(!closed[i]||Number(closed[i])<latest.time);return {table,occupied:manual[table]?.occupied??occupied,partySize:manual[table]?.partySize??latest?.partySize??null,castNames:manual[table]?.castNames??latest?.names??[],note:manual[table]?.note??'',manual:!!manual[table]}})});
+  return photoResponse({tables:tables.map((table,i)=>{const latest=list.filter(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];const occupied=!!latest&&(!closed[i]||Number(closed[i])<latest.time);return {table,occupied:manual[table]?.occupied??occupied,partySize:manual[table]?.partySize??latest?.partySize??null,castNames:manual[table]?.castNames??latest?.names??[],note:manual[table]?.note??'',manual:!!manual[table]}})});
  }
  if(path==='/photo/table-details-update'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
   const table=String(data.table||'').trim().toUpperCase();if(!(await photoTableAllowed(env,table)))return photoResponse({error:'登録されていない席です'},400);
   const partySize=Number(data.partySize);if(!Number.isInteger(partySize)||partySize<0||partySize>20)return photoResponse({error:'人数は0〜20名にしてください'},400);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10),key='photo:table-manual:'+day,manual=JSON.parse(await env.KISS_DATA.get(key)||'{}');
+  const day=photoBusinessDay(),key='photo:table-manual:'+day,manual=JSON.parse(await env.KISS_DATA.get(key)||'{}');
   manual[table]={occupied:data.occupied===true,partySize,castNames:String(data.castNames||'').slice(0,200).split(/[・,、]/).map(x=>x.trim()).filter(Boolean),note:String(data.note||'').slice(0,300),updatedAt:Date.now()};
   await env.KISS_DATA.put(key,JSON.stringify(manual),{expirationTtl:172800});return photoResponse({ok:true,detail:manual[table]});
  }
  if(path==='/photo/table-status'&&req.method==='GET'){
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const day=photoBusinessDay();
   const tables=await photoTableList(env);
   const list=await readPhotoRequests(env);
   const closed=await Promise.all(tables.map(t=>env.KISS_DATA.get('photo:closed:'+day+':'+t)));
   const manual=JSON.parse(await env.KISS_DATA.get('photo:table-manual:'+day)||'{}');
   return photoResponse({tables:Object.fromEntries(tables.map((t,i)=>{
-    const latest=list.filter(r=>String(r.table)===t&&r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day).sort((a,b)=>b.time-a.time)[0];
+    const latest=list.filter(r=>String(r.table)===t&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];
     return [t,manual[t]?.occupied??(!!latest&&(!closed[i]||Number(closed[i])<latest.time))];
   }))});
  }
@@ -179,7 +179,7 @@ if(path.startsWith('/photo/')){
   const data=await req.json().catch(()=>({})),table=String(data.table||'');
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号が不正です'},400);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const day=photoBusinessDay();
   await env.KISS_DATA.put('photo:closed:'+day+':'+table,String(Date.now()),{expirationTtl:86400});
   return photoResponse({ok:true});
  }
@@ -188,7 +188,7 @@ if(path.startsWith('/photo/')){
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
   const table=String(data.table||'').trim();
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号が不正です'},400);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const day=photoBusinessDay();
   const key='photo:shared:'+day+':'+table;
   const current=JSON.parse(await env.KISS_DATA.get(key)||'null');
   const partySize=Number(data.partySize||current?.partySize||1);
@@ -201,9 +201,9 @@ if(path.startsWith('/photo/')){
   const data=req.method==='POST'?await req.json().catch(()=>({})):{table:url.searchParams.get('table')};
   const table=String(data.table||'').trim();
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号が不正です'},400);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10),key='photo:shared:'+day+':'+table;
+  const day=photoBusinessDay(),key='photo:shared:'+day+':'+table;
   const list=await readPhotoRequests(env);
-  if(list.some(r=>String(r.table)===table&&r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day))return photoResponse({error:'この卓の受付は確定済みです',completed:true},409);
+  if(list.some(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day))return photoResponse({error:'この卓の受付は確定済みです',completed:true},409);
   let state=JSON.parse(await env.KISS_DATA.get(key)||'null');
   if(req.method==='GET')return photoResponse({state:state||null});
   if(data.action==='init'){
@@ -230,17 +230,17 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/table-check'&&req.method==='GET'){
   const table=String(url.searchParams.get('table')||'').trim();
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号を確認してください'},400);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const day=photoBusinessDay();
   const list=await readPhotoRequests(env);
-  const active=list.find(r=>String(r.table)===table&&r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day);
+  const active=list.find(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day);
   return photoResponse({occupied:!!active,table});
  }
  if(path==='/photo/special-history'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const day=photoBusinessDay();
   const history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]');
-  return photoResponse({history:history.filter(x=>new Date(x.time+9*3600000).toISOString().slice(0,10)===day).slice(-100)});
+  return photoResponse({history:history.filter(x=>photoBusinessDay(x.time)===day).slice(-100)});
  }
  if(path==='/photo/special-notify'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
@@ -248,9 +248,9 @@ if(path.startsWith('/photo/')){
   const table=String(data.table||''),kind=String(data.kind||''),castId=String(data.castId||'');
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号を選択してください'},400);
   if(!['送り指名','飲み直し'].includes(kind))return photoResponse({error:'通知の種類を選択してください'},400);
-  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const day=photoBusinessDay();
   const list=await readPhotoRequests(env);
-  const latest=list.filter(r=>String(r.table)===table&&r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===day).sort((a,b)=>b.time-a.time)[0];
+  const latest=list.filter(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===day).sort((a,b)=>b.time-a.time)[0];
   const closed=Number(await env.KISS_DATA.get('photo:closed:'+day+':'+table)||0);
   if(!latest||closed>=latest.time)return photoResponse({error:'この席は新規受付中ではありません'},409);
   const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
@@ -291,6 +291,7 @@ if(path.startsWith('/photo/')){
    const id=String(data.id||'');
    const index=items.findIndex(x=>x.id===id);
    if(index<0)return photoResponse({error:'通知が見つかりません'},404);
+   if(id.startsWith('finish:'))await env.KISS_DATA.put('photo:finish-deleted:'+id.slice(7),'1',{expirationTtl:172800});
    items.splice(index,1);
    await env.KISS_DATA.put(key,JSON.stringify(items));
    return photoResponse({ok:true});
@@ -322,7 +323,7 @@ if(path.startsWith('/photo/')){
   const history=JSON.parse(await env.KISS_DATA.get(historyKey)||'[]');
   if(history.some(x=>x.table===table))return photoResponse({error:'この卓は本日すでに新規指名を受付済みです。スタッフに確認してください'},409);
   const existing=await readPhotoRequests(env);
-  if(existing.some(x=>String(x.table)===table&&x.status!=='cancel'&&new Date(x.time+9*3600000).toISOString().slice(0,10)===day))return photoResponse({error:'この卓は本日すでに受付済みです'},409);
+  if(existing.some(x=>String(x.table)===table&&x.status!=='cancel'&&photoBusinessDay(x.time)===day))return photoResponse({error:'この卓は本日すでに受付済みです'},409);
   const softDrinks=['オレンジジュース','アップルジュース','パイナップルジュース','コーラ','レッドブル'];
   const quantity=softDrinks.includes(can)?1:2;
   const id=crypto.randomUUID(),time=Date.now();
@@ -345,7 +346,7 @@ if(path.startsWith('/photo/')){
   if(!(await photoTableAllowed(env,table)))return photoResponse({error:'卓番号を入力してください'},400);
   const partySize=Number(data.partySize||1);
   if(!Number.isInteger(partySize)||partySize<1||partySize>20)return photoResponse({error:'お客様の人数を確認してください'},400);
-  const sharedKey='photo:shared:'+new Date(Date.now()+9*3600000).toISOString().slice(0,10)+':'+table;
+  const sharedKey='photo:shared:'+photoBusinessDay()+':'+table;
   const shared=JSON.parse(await env.KISS_DATA.get(sharedKey)||'null');
   if(!shared||shared.partySize!==partySize||Number(data.revision)!==shared.revision)return photoResponse({error:'共有データが更新されています。画面を更新して確認してください'},409);
   const guestSelections=shared.guestSelections;
@@ -361,7 +362,7 @@ if(path.startsWith('/photo/')){
   if(ids.some(id=>attendance[id]===false))return photoResponse({error:'休みのキャストは写真指名できません。画面を更新してください'},409);
   const item={id:crypto.randomUUID(),ids,names:ids.map(id=>casts.find(c=>c.id===id).name),table,partySize,guestSelections:groupIds,status:'pending',time:Date.now()};
   const list=await readPhotoRequests(env);
-  if(list.some(r=>String(r.table)===table&&r.status!=='cancel'&&new Date(r.time+9*3600000).toISOString().slice(0,10)===today))return photoResponse({error:table+'は本日すでに受付済みです。スタッフに確認してください'},409);
+  if(list.some(r=>String(r.table)===table&&r.status!=='cancel'&&photoBusinessDay(r.time)===today))return photoResponse({error:table+'は本日すでに受付済みです。スタッフに確認してください'},409);
   const sales=JSON.parse(await env.KISS_DATA.get('photo:previous-sales')||'{}');
   item.schedule=makePhotoSchedule(item,casts.map(c=>({...c,attending:attendance[String(c.id)]!==false})),list.filter(r=>r.status!=='cancel'),sales,JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'));
   const notifyKey='photo:notifications',notifications=JSON.parse(await env.KISS_DATA.get(notifyKey)||'[]');
@@ -383,10 +384,11 @@ if(path.startsWith('/photo/')){
   if(data.schedule.map(x=>String(x.name||'')).sort().join('|')!==existing)return photoResponse({error:'キャスト構成は変更できません'},400);
   const parsed=[];
   for(const x of data.schedule){
-   if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(x.start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(x.end))return photoResponse({error:'時間はHH:MMで入力してください'},400);
+   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.end))return photoResponse({error:'時間はHH:MMで入力してください'},400);
    const old=item.schedule.find(y=>y.name===x.name);
-   const startMinute=Number(x.start.slice(0,2))*60+Number(x.start.slice(3));
-   let endMinute=Number(x.end.slice(0,2))*60+Number(x.end.slice(3));if(endMinute<=startMinute)endMinute+=1440;
+   let startMinute=Number(x.start.slice(0,2))*60+Number(x.start.slice(3));
+   if(Number(old.startMinute)>=1440&&startMinute<1080)startMinute+=1440;
+   let endMinute=Number(x.end.slice(0,2))*60+Number(x.end.slice(3));while(endMinute<=startMinute)endMinute+=1440;
    if(endMinute-startMinute>180)return photoResponse({error:'1枠は180分以内にしてください'},400);
    parsed.push({...old,start:x.start,end:x.end,startMinute,endMinute,duration:endMinute-startMinute});
   }
@@ -397,9 +399,9 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/stats'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
-  const list=await readPhotoRequests(env),today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const list=await readPhotoRequests(env),today=photoBusinessDay();
   const month=today.slice(0,7),day={},monthly={};
-  for(const r of list){if(r.status==='cancel')continue;const date=new Date(r.time+9*3600000).toISOString().slice(0,10);for(const id of new Set((r.ids||[]).map(String))){const name=(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id;if(date===today)day[name]=(day[name]||0)+1;if(date.startsWith(month))monthly[name]=(monthly[name]||0)+1}}
+  for(const r of list){if(r.status==='cancel')continue;const date=photoBusinessDay(r.time);for(const id of new Set((r.ids||[]).map(String))){const name=(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id;if(date===today)day[name]=(day[name]||0)+1;if(date.startsWith(month))monthly[name]=(monthly[name]||0)+1}}
   return photoResponse({date:today,month,day,monthly,historyLimit:200});
  }
  if(path==='/photo/previous-sales'&&req.method==='POST'){
@@ -431,7 +433,7 @@ if(path.startsWith('/photo/')){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return photoResponse({error:'日付が不正です'},400);
   if(path==='/photo/visit-history'){
    const rows=await env.VISITS_DB.prepare('SELECT payload,revision FROM manual_visits WHERE business_date=? ORDER BY updated_at').bind(date).all();
-   const dayOf=t=>new Date(Number(t)+9*3600000).toISOString().slice(0,10);
+   const dayOf=t=>photoBusinessDay(Number(t));
    const requests=(await readPhotoRequests(env)).filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
    const history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]').filter(x=>Number.isFinite(Number(x.time))&&dayOf(x.time)===date);
    return photoResponse({requests,history,manualVisits:rows.results.map(x=>({...JSON.parse(x.payload),revision:x.revision})),manualStorage:true,manualGuestVersion:1});
@@ -444,7 +446,7 @@ if(path.startsWith('/photo/')){
   const guests=data.guests;
   if(guests!==undefined&&(!Array.isArray(guests)||guests.length!==partySize||guests.some(g=>!g||!Array.isArray(g.ids)||g.ids.length>3||new Set(g.ids).size!==g.ids.length||[...g.ids,g.sendCastId,g.drinkCastId].filter(Boolean).some(id=>typeof id!=='string'||!nameOf(id)))))return photoResponse({error:'お客様別の指名内容を確認してください'},400);
   const guestDetails=guests?.map(g=>({ids:g.ids,names:g.ids.map(nameOf),sendCastId:g.sendCastId||'',sendName:nameOf(g.sendCastId)||'',drinkCastId:g.drinkCastId||'',drinkName:nameOf(g.drinkCastId)||''}));
-  const payload=JSON.stringify({guests:guestDetails,id,date,clock,time:Date.parse(date+'T'+clock+':00+09:00'),table,partySize,ids,names:ids.map(nameOf),sendCastId,sendName:nameOf(sendCastId)||'',drinkCastId,drinkName:nameOf(drinkCastId)||''});
+  const payload=JSON.stringify({guests:guestDetails,id,date,clock,time:Date.parse(date+'T'+clock+':00+09:00')+(clock<'18:00'?86400000:0),table,partySize,ids,names:guestDetails?[...new Set(guestDetails.flatMap(g=>g.names))]:ids.map(nameOf),sendCastId,sendName:nameOf(sendCastId)||'',drinkCastId,drinkName:nameOf(drinkCastId)||''});
   const old=await env.VISITS_DB.prepare('SELECT payload,revision FROM manual_visits WHERE id=?').bind(id).first();
   if(old?.payload===payload)return photoResponse({ok:true,lineSent:false,revision:old.revision});
   const expected=Number(data.revision||0),now=Date.now();
@@ -460,7 +462,7 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/all-rankings'&&(req.method==='POST'||req.method==='GET')){
   const data=req.method==='GET'?{month:new URL(req.url).searchParams.get('month')}:await req.json().catch(()=>({}));
   if(req.method==='POST'&&(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN))return photoResponse({error:'スタッフPINが違います'},401);
-  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const today=photoBusinessDay();
   const currentMonth=today.slice(0,7);
   const requests=await readPhotoRequests(env),history=JSON.parse(await env.KISS_DATA.get('photo:special:history')||'[]');
   const monthOf=time=>new Date(Number(time)+9*3600000).toISOString().slice(0,7);
@@ -506,8 +508,8 @@ if(path.startsWith('/photo/')){
   if(ids.length<1||ids.length>3)return photoResponse({error:'指名キャストは1〜3名にしてください'},400);
   const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
   if(ids.some(id=>!casts.some(c=>c.id===id&&c.active!==false)))return photoResponse({error:'キャストが見つかりません'},400);
-  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
-  if(list.some(r=>r.id!==item.id&&r.status!=='cancel'&&String(r.table)===table&&new Date(r.time+9*3600000).toISOString().slice(0,10)===today))return photoResponse({error:table+'は受付済みです'},409);
+  const today=photoBusinessDay();
+  if(list.some(r=>r.id!==item.id&&r.status!=='cancel'&&String(r.table)===table&&photoBusinessDay(r.time)===today))return photoResponse({error:table+'は受付済みです'},409);
   const before={table:item.table,partySize:item.partySize,ids:item.ids,names:item.names};
   item.table=table;item.partySize=partySize;item.ids=ids;item.names=ids.map(id=>casts.find(c=>c.id===id).name);
   item.guestSelections=Array.from({length:partySize},()=>[...ids]);
@@ -532,7 +534,7 @@ if(path.startsWith('/photo/')){
   if(data.status==='cancel'){
    // 受付取消と同時に同卓の写真指名共有状態を未選択へ戻す。
    // revisionを増やし、開いたままの端末にも変更を同期する。
-   const day=new Date(item.time+9*3600000).toISOString().slice(0,10);
+   const day=photoBusinessDay(item.time);
    const sharedKey='photo:shared:'+day+':'+String(item.table);
    const previous=JSON.parse(await env.KISS_DATA.get(sharedKey)||'null');
    const partySize=Number(previous?.partySize||item.partySize||1);
