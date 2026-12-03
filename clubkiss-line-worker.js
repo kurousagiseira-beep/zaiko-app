@@ -425,6 +425,31 @@ if(path.startsWith('/photo/')){
   }
   return photoResponse({month,sales:JSON.parse(await env.KISS_DATA.get('photo:previous-sales')||'{}'),rankOrder:JSON.parse(await env.KISS_DATA.get('photo:previous-rank-order')||'[]'),featureVersion:'rank-order-v2'});
  }
+ if(path==='/photo/service-log'&&req.method==='POST'){
+  const data=await req.json().catch(()=>({}));
+  if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
+  if(!env.VISITS_DB)return photoResponse({error:'実績DB未接続'},503);
+  const db=env.VISITS_DB;
+  try{
+   await db.prepare('CREATE TABLE IF NOT EXISTS service_logs (id TEXT PRIMARY KEY, request_id TEXT NOT NULL, table_no TEXT NOT NULL, cast_name TEXT NOT NULL, business_date TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER)').run();
+   await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS service_one_active ON service_logs(cast_name) WHERE ended IS NULL').run();
+   const day=photoBusinessDay();
+   if(data.action==='start'||data.action==='end'){
+    const request=(await readPhotoRequests(env)).find(r=>r.id===data.request&&r.status!=='cancel');
+    const name=String(data.name||'');
+    if(!request||!(request.schedule||[]).some(x=>x.name===name))return photoResponse({error:'受付・キャストを確認してください'},400);
+    if(data.action==='start'){
+     if(photoBusinessDay(request.time)!==day)return photoResponse({error:'営業日が違います'},409);
+     await db.prepare('INSERT INTO service_logs(id,request_id,table_no,cast_name,business_date,started) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),request.id,String(request.table),name,day,Date.now()).run();
+    }else{
+     const result=await db.prepare('UPDATE service_logs SET ended=? WHERE request_id=? AND cast_name=? AND ended IS NULL').bind(Date.now(),request.id,name).run();
+     if(!result.meta.changes)return photoResponse({error:'開始中の記録がありません'},409);
+    }
+   }else if(data.action!=='list')return photoResponse({error:'操作が不正です'},400);
+   const rows=await db.prepare('SELECT id,request_id AS request,table_no AS tableNo,cast_name AS name,business_date AS day,started AS start,ended AS end FROM service_logs WHERE business_date=? OR ended IS NULL ORDER BY started').bind(day).all();
+   return photoResponse({ok:true,rows:rows.results.map(x=>({...x,table:x.tableNo}))});
+  }catch(e){return photoResponse({error:'接客記録の保存・取得に失敗しました。別卓で開始中の場合は先に終了してください'},409)}
+ }
  if((path==='/photo/visit-history'||path==='/photo/visit-save')&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
