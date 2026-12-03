@@ -179,6 +179,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
   const SHARED_LOGIN_EMAIL = "kurousagiseira+staff@gmail.com";
 
   const app = initializeApp(firebaseConfig);
+  // Keep inventory access limited to the existing Firestore staff role.
   const auth = getAuth(app);
   const db = getFirestore(app);
 
