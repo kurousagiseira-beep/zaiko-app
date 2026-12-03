@@ -28,7 +28,7 @@ function makePhotoSchedule(item,casts,previous,sales={},rankOrder=[]){
  const sameDay=previous.filter(r=>r.schedule?.length&&photoBusinessDay(r.time)===day);
  for(const r of sameDay){const end=r.schedule.reduce((m,x)=>Math.max(m,Number(x.endMinute)||0),0);minute=Math.max(minute,end+Math.round((Date.parse(new Date(r.time+9*3600000).toISOString().slice(0,10))-Date.parse(jp.toISOString().slice(0,10)))/60000))}
  const chosen=new Set(item.ids.map(String));
- const registered=casts.filter(c=>c.name&&String(c.name).trim()&&c.attending!==false);
+ const registered=casts.filter(c=>c.name&&String(c.name).trim()&&c.active!==false&&c.attending!==false);
  const priority=registered.filter(c=>chosen.has(String(c.id)));
  const others=registered.filter(c=>!chosen.has(String(c.id))).sort((a,b)=>{const ai=rankOrder.indexOf(String(a.id)),bi=rankOrder.indexOf(String(b.id));if(ai>=0&&bi>=0)return bi-ai;if(ai>=0)return 1;if(bi>=0)return -1;return (Number(sales[String(a.id)])||0)-(Number(sales[String(b.id)])||0)||String(a.name).localeCompare(String(b.name),'ja')});
  const groups=[];
@@ -81,13 +81,13 @@ async function sendFinishedPhotoSchedules(env,now=Date.now()){
  const pushed=[];
  for(const {request:r,endAt} of due){
   const id='finish:'+r.id;
-  if(notifications.some(x=>x.id===id)||await env.KISS_DATA.get('photo:finish-deleted:'+r.id))continue;
+  if(notifications.some(x=>x.id===id)||await env.KISS_DATA.get('photo:finish-deleted:'+r.id)||await env.KISS_DATA.get('photo:finish-sent:'+r.id))continue;
   const notice={id,type:'新規接客時間終了',table:r.table,castName:'送り確認をお願いします',time:endAt,ackAt:null,sourceRequestId:r.id};
   notifications.push(notice);pushed.push(notice);
  }
  if(!pushed.length)return;
  await env.KISS_DATA.put(key,JSON.stringify(notifications.slice(-300)));
- await Promise.allSettled(pushed.map(x=>sendOrderPush(env,x)));
+ await Promise.allSettled(pushed.map(async x=>{await env.KISS_DATA.put('photo:finish-sent:'+x.sourceRequestId,'1',{expirationTtl:172800});await sendOrderPush(env,x)}));
 }
 export default {async scheduled(event,env,ctx){ctx.waitUntil(sendFinishedPhotoSchedules(env,event.scheduledTime||Date.now()))},async fetch(req,env,ctx){
 const url=new URL(req.url),path=url.pathname;
@@ -401,7 +401,10 @@ if(path.startsWith('/photo/')){
   if(!env.STAFF_PIN||String(data.pin)!==env.STAFF_PIN)return photoResponse({error:'スタッフPINが違います'},401);
   const list=await readPhotoRequests(env),today=photoBusinessDay();
   const month=today.slice(0,7),day={},monthly={};
-  for(const r of list){if(r.status==='cancel')continue;const date=photoBusinessDay(r.time);for(const id of new Set((r.ids||[]).map(String))){const name=(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id;if(date===today)day[name]=(day[name]||0)+1;if(date.startsWith(month))monthly[name]=(monthly[name]||0)+1}}
+  for(const r of list){if(r.status==='cancel')continue;const date=photoBusinessDay(r.time);const groupIds=(r.ids||[]).map(String);
+   const precise=Array.isArray(r.guestSelections)&&r.guestSelections.length===Number(r.partySize)&&r.guestSelections.every(g=>Array.isArray(g)&&g.every(id=>groupIds.includes(String(id))))&&!(r.editHistory||[]).some(e=>Number(e.before?.partySize)!==Number(e.after?.partySize)||JSON.stringify((e.before?.ids||[]).map(String).sort())!==JSON.stringify((e.after?.ids||[]).map(String).sort()));
+   const selections=precise?r.guestSelections:[groupIds];
+   for(const selection of selections)for(const id of new Set(selection.map(String))){const name=(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id;if(date===today)day[name]=(day[name]||0)+1;if(date.startsWith(month))monthly[name]=(monthly[name]||0)+1}}
   return photoResponse({date:today,month,day,monthly,historyLimit:200});
  }
  if(path==='/photo/previous-sales'&&req.method==='POST'){
@@ -562,7 +565,7 @@ if(path.startsWith('/photo/')){
   const before={table:item.table,partySize:item.partySize,ids:item.ids,names:item.names};
   const sameSelection=Number(item.partySize)===partySize&&JSON.stringify((item.ids||[]).map(String).sort())===JSON.stringify([...ids].sort());
   item.table=table;item.partySize=partySize;item.ids=ids;item.names=ids.map(id=>casts.find(c=>c.id===id).name);
-  if(!sameSelection)item.guestSelections=Array.from({length:partySize},()=>[...ids]);
+  if(!sameSelection){item.guestSelections=null;item.selectionPrecision='group';}
   item.editHistory=Array.isArray(item.editHistory)?item.editHistory:[];
   item.editHistory.push({time:Date.now(),before,after:{table,partySize,ids,names:item.names}});
   const attendance=await readAttendance(env,today,casts);
