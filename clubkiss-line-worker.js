@@ -284,6 +284,19 @@ if(path.startsWith('/photo/')){
    return photoResponse({ok:true,lineSent:false});
   }catch(e){return photoResponse({error:'削除できませんでした。再読み込みしてください'},409)}
  }
+ if(path==='/photo/nomination-guests-edit'&&req.method==='POST'){
+ const data=await req.json().catch(()=>({}));
+ if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
+ const list=await readPhotoRequests(env),item=list.find(x=>String(x.id)===String(data.id)&&x.status!=='cancel');
+ if(!item||photoBusinessDay(item.time)!==data.date)return photoResponse({error:'受付が見つかりません'},404);
+ if(JSON.stringify(item.rankingGuests||null)!==data.expected)return photoResponse({error:'再読み込みしてください'},409);
+ const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]'),nameOf=id=>casts.find(c=>String(c.id)===id)?.name;
+ if(!Array.isArray(data.guests)||data.guests.length!==Number(item.partySize)||data.guests.some(g=>!g||!['photo','new','none'].includes(g.kind)||!Array.isArray(g.ids)||g.ids.length>(g.kind==='photo'?3:g.kind==='new'?1:0)||g.kind!=='none'&&!g.ids.length||new Set(g.ids).size!==g.ids.length||g.ids.some(id=>typeof id!=='string'||!nameOf(id))))return photoResponse({error:'お客様別の指名を確認してください'},400);
+ item.nominationAudit=[...(item.nominationAudit||[]),{time:Date.now(),before:item.rankingGuests||null}];
+ item.rankingGuests=data.guests.map(g=>({kind:g.kind,ids:g.ids,names:g.ids.map(nameOf),name:g.kind==='new'?nameOf(g.ids[0]):''}));
+ await env.KISS_DATA.put('photo:requests',JSON.stringify(list));
+ return photoResponse({ok:true,lineSent:false});
+ }
  if(path==='/photo/nomination-edit'&&req.method==='POST'){
  const data=await req.json().catch(()=>({}));
  if(!(await photoStaffAuthorized(data,env)))return photoResponse({error:'認証が必要です'},401);
@@ -626,6 +639,7 @@ if(path.startsWith('/photo/')){
   for(const r of requests){
    if(r.status==='cancel'||monthOf(r.time)!==selected)continue;
    newGuests.groups++;newGuests.people+=Number(r.partySize)||0;
+   if(Array.isArray(r.rankingGuests)){for(const g of r.rankingGuests){if(g.kind==='new')count('new',g.name);else for(const name of g.names||[])count('photo',name)}continue;}
    if(r.rankingNomination?.kind==='new'){count('new',r.rankingNomination.name);continue;}
    const individual=Array.isArray(r.guestSelections)&&r.guestSelections.length===Number(r.partySize)&&r.guestSelections.every(g=>Array.isArray(g)&&g.length>0&&g.every(id=>(r.ids||[]).map(String).includes(String(id))))&&r.selectionPrecision!=='group';
    if(individual){for(const g of r.guestSelections)for(const id of new Set(g.map(String)))count('photo',(r.names||[])[(r.ids||[]).map(String).indexOf(id)]||id);continue;}
