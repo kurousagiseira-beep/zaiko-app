@@ -440,7 +440,9 @@ if(path.startsWith('/photo/')){
     const request=(await readPhotoRequests(env)).find(r=>String(r.id)===id&&r.status!=='cancel');
     const casts=JSON.parse(await env.KISS_DATA.get('photo:casts')||'[]');
     if(!request||!send||!drink||[send,drink].some(n=>n!=='__none__'&&!casts.some(c=>c.name===n)))return photoResponse({error:'受付と結果を確認してください'},400);
-    await db.prepare('INSERT INTO service_outcomes(request_id,send_name,drink_name,updated) VALUES(?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET send_name=excluded.send_name,drink_name=excluded.drink_name,updated=excluded.updated').bind(id,send,drink,Date.now()).run();
+    const expected=Number(data.expected||0),now=Date.now();
+    const result=expected===0?await db.prepare('INSERT INTO service_outcomes(request_id,send_name,drink_name,updated) VALUES(?,?,?,?) ON CONFLICT(request_id) DO NOTHING').bind(id,send,drink,now).run():await db.prepare('UPDATE service_outcomes SET send_name=?,drink_name=?,updated=? WHERE request_id=? AND updated=?').bind(send,drink,now,id,expected).run();
+    if(!result.meta.changes)return photoResponse({error:'別端末で結果が更新されました。受付を更新してください'},409);
     return photoResponse({ok:true});
    }
    if(data.action==='month'){
@@ -464,7 +466,8 @@ if(path.startsWith('/photo/')){
     }
    }else if(data.action!=='list')return photoResponse({error:'操作が不正です'},400);
    const rows=await db.prepare('SELECT id,request_id AS request,table_no AS tableNo,cast_name AS name,business_date AS day,started AS start,ended AS end FROM service_logs WHERE business_date=? OR ended IS NULL ORDER BY started').bind(day).all();
-   return photoResponse({ok:true,rows:rows.results.map(x=>({...x,table:x.tableNo}))});
+   const outcomes=await db.prepare('SELECT o.request_id AS request,o.send_name AS send,o.drink_name AS drink,o.updated FROM service_outcomes o WHERE EXISTS (SELECT 1 FROM service_logs l WHERE l.request_id=o.request_id AND (l.business_date=? OR l.ended IS NULL))').bind(day).all();
+   return photoResponse({ok:true,rows:rows.results.map(x=>({...x,table:x.tableNo})),outcomes:outcomes.results});
   }catch(e){return photoResponse({error:'接客記録の保存・取得に失敗しました。別卓で開始中の場合は先に終了してください'},409)}
  }
  if((path==='/photo/visit-history'||path==='/photo/visit-save')&&req.method==='POST'){
