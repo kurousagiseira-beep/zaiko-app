@@ -188,6 +188,11 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
   let showOrderOnly = false;
   let showHeldOnly = false;
   let unsubscribe = null;
+  function syncState(ready, message){
+    $("onlineBadge").textContent=message;
+    $("appPanel").inert=!ready;
+    if(!ready){for(const d of document.querySelectorAll("dialog[open]"))d.close();}
+  }
 
   function setLoginStatus(text, bad=false){
     $("loginStatus").textContent = text;
@@ -224,6 +229,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       $("logoutBtn").classList.add("hidden");
       $("onlineBadge").classList.add("hidden");
       if(unsubscribe){ unsubscribe(); unsubscribe = null; }
+      syncState(false,"未接続");
       inventory = [];
       renderItems();
       if(user) setLoginStatus("在庫管理の利用権限がありません。", true);
@@ -232,15 +238,21 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
 
   function startInventorySync(){
     if(unsubscribe) unsubscribe();
+    syncState(false,"同期中…");
     const q = query(collection(db,"inventory"), orderBy("name"));
-    unsubscribe = onSnapshot(q, (snap) => {
+    unsubscribe = onSnapshot(q, {includeMetadataChanges:true}, (snap) => {
       inventory = snap.docs.map(d => ({ id:d.id, ...d.data() }));
       renderItems();
+      syncState(!snap.metadata.fromCache && navigator.onLine, snap.metadata.fromCache || !navigator.onLine ? "未同期・操作停止" : "接続中");
     }, (err) => {
       console.error(err);
+      syncState(false,"同期エラー・再読み込みしてください");
       inventory=[];renderItems();$("items").textContent='在庫データを読み込めません。管理者権限またはFirestoreルールを確認してください。';
     });
   }
+
+  window.addEventListener("offline",()=>syncState(false,"オフライン・操作停止"));
+  window.addEventListener("online",()=>{if(auth.currentUser && [SHARED_LOGIN_EMAIL,"kurousagiseira@gmail.com"].includes(auth.currentUser.email))startInventorySync();});
 
   function renderItems(){
     const term = $("search").value.trim().toLowerCase();
