@@ -703,8 +703,12 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/requests'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!(await photoStaffAuthorized(data,env,req)))return photoResponse({error:'スタッフPINが違います'},401);
-  return photoResponse({requests:await readPhotoRequests(env)});
+  const role=await firebasePhotoRole(data?.idToken);
+  if(role==='admin')return photoResponse({requests:await readPhotoRequests(env)});
+  if(role!=='staff')return photoResponse({error:'認証が必要です'},401);
+  const day=photoBusinessDay();
+  const requests=(await readPhotoRequests(env)).filter(r=>r.status!=='cancel'&&photoBusinessDay(r.time)===day).map(r=>({id:r.id,table:r.table,status:r.status,time:r.time,schedule:r.schedule||[]}));
+  return photoResponse({requests,readOnly:true});
  }
  if(path==='/photo/edit'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
