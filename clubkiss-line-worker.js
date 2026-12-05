@@ -25,7 +25,8 @@ function hex(a){return [...new Uint8Array(a)].map(x=>x.toString(16).padStart(2,'
 async function mac(secret,data){const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',k,enc.encode(data)))}
 function response(obj,status=200,headers={}){return new Response(JSON.stringify(obj),{status,headers:{'content-type':'application/json;charset=utf-8','cache-control':'no-store',...headers}})}
 function cookie(req){return (req.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('kiss_session='))?.slice(13)||''}
-async function valid(req,env){const [exp,sig]=cookie(req).split('.');if(!exp||!sig||!/^\d+$/.test(exp)||Number(exp)<Date.now())return false;return (await mac(env.STAFF_PIN,exp))===sig}
+function sessionSecret(env){return typeof env.SESSION_SIGNING_SECRET==='string'&&env.SESSION_SIGNING_SECRET.length>=32?env.SESSION_SIGNING_SECRET:env.STAFF_PIN}
+async function valid(req,env){const parts=cookie(req).split('.');if(parts.length!==2)return false;const [exp,sig]=parts,now=Date.now(),secret=sessionSecret(env);if(!secret||!/^\d{13}$/.test(exp)||!(/^[a-f0-9]{64}$/.test(sig))||Number(exp)<=now||Number(exp)>now+43200000)return false;const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);return crypto.subtle.verify('HMAC',k,Uint8Array.from(sig.match(/../g),x=>parseInt(x,16)),enc.encode(exp))}
 
 
 const PUSH_PUBLIC_KEY='BG-HVtZNfdgnE0VklL0DeHfYvAJBac4cBRHVT9F5cm_ANb5H7QdjJdpbQE7nHVBFmW3OmunisUBfNrVOLQvSAQA';
@@ -825,7 +826,7 @@ if(attempts>=8)return response({error:'試行回数が多すぎます。15分後
 let data;try{data=await req.json()}catch{return response({error:'入力エラー'},400)}
 if(!/^\d{4}$/.test(String(data.pin||''))||String(data.pin)!==env.STAFF_PIN){await env.KISS_DATA.put(key,String(attempts+1),{expirationTtl:900});return response({error:'パスワードが違います'},401)}
 await env.KISS_DATA.delete(key);
-const exp=String(Date.now()+12*60*60*1000),sig=await mac(env.STAFF_PIN,exp);
+const exp=String(Date.now()+12*60*60*1000),sig=await mac(sessionSecret(env),exp);
 return response({ok:true},200,{'set-cookie':'kiss_session='+exp+'.'+sig+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200'});
 }
 if(path==='/logout')return response({ok:true},200,{'set-cookie':'kiss_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'});
