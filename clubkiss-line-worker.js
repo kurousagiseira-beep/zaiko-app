@@ -9,14 +9,12 @@ async function firebasePhotoRole(token){
  }catch{return null}
 }
 async function photoStaffAuthorized(data,env,req){
- if(!data||typeof data!=='object')return false;
- if(data.idToken&&(await firebasePhotoRole(data.idToken))==='admin')return true;
- if(!env.STAFF_PIN||!req)return false;
- const key='photo:auth-fail:'+ (req.headers.get('cf-connecting-ip')||'unknown');
- const attempts=Number(await env.KISS_DATA.get(key)||0);
- if(attempts>=8)return false;
- if(String(data.pin)===env.STAFF_PIN)return true;
- await env.KISS_DATA.put(key,String(attempts+1),{expirationTtl:900});
+ if(!data||typeof data!=='object'||!req)return false;
+ const role=await firebasePhotoRole(data.idToken);
+ if(role==='admin')return true;
+ const path=new URL(req.url).pathname;
+ const staffRead=['/photo/stats','/photo/all-rankings'].includes(path);
+ if(staffRead&&role==='staff')return true;
  return false;
 }
 const page = `<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>CLUB KISS 新規来店</title><style>body{margin:0;background:#111;color:#eee;font-family:-apple-system,sans-serif}main{max-width:420px;margin:12vh auto;padding:24px;text-align:center}h1{color:#d6b66d;letter-spacing:3px}input,select,button{box-sizing:border-box;width:100%;padding:17px;margin:10px 0;border-radius:10px;font-size:19px}input,select{background:#222;color:white;border:1px solid #777}button{background:#d6b66d;border:0;color:#111;font-weight:bold}small{color:#aaa}#send{display:none}#msg{min-height:2em}</style><main><h1>CLUB KISS</h1><p>新規来店通知システム</p><section id="login"><input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="4桁のパスワード"><button onclick="login()">ログイン</button></section><section id="send"><p>新規来店人数</p><select id="count"><option value="1">新規1名</option><option value="2">新規2名</option><option value="3">新規3名</option><option value="4">新規4名</option><option value="5">新規5名</option></select><button id="btn" onclick="send()">🔔 LINEに通知する</button><button onclick="logout()" style="background:#333;color:#eee">ログアウト</button></section><p id="msg"></p><small>スタッフ専用</small></main><script>const m=document.getElementById('msg');async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let j=await r.json();if(!r.ok)throw Error(j.error||'エラー');return j}async function login(){try{await api('/login',{pin:document.getElementById('pin').value});document.getElementById('login').style.display='none';document.getElementById('send').style.display='block';m.textContent=''}catch(e){m.textContent=e.message}}async function send(){const n=Number(document.getElementById('count').value);if(!confirm('新規'+n+'名の来店をLINEに通知しますか？'))return;const b=document.getElementById('btn');b.disabled=true;try{await api('/send',{count:n});m.textContent='LINEに通知しました'}catch(e){m.textContent=e.message}finally{b.disabled=false}}async function logout(){await api('/logout',{});location.reload()}fetch('/session').then(r=>r.json()).then(j=>{if(j.ok){document.getElementById('login').style.display='none';document.getElementById('send').style.display='block'}})</script></html>`;
