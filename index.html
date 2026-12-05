@@ -88,7 +88,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
 @media(max-width:600px){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}button{min-height:44px}main{overflow-wrap:anywhere}}
 @media(min-width:768px){button{min-height:48px}}
 </style>
-<style>.inventory-staff :is(#stocktakeBtn,#applyMinBtn,#importMenuBtn,#addBtn,#bulkOrderBtn,[data-hold],[data-receive-part],[data-receive-all],[data-order-status],[data-order-cancel],[data-edit],[data-delete]){display:none!important}</style></head>
+</head>
 <body>
 <header>
   <h1>📦 在庫管理</h1>
@@ -254,12 +254,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
   window.addEventListener("offline",()=>syncState(false,"オフライン・操作停止"));
   window.addEventListener("online",()=>{if(auth.currentUser && [SHARED_LOGIN_EMAIL,"kurousagiseira@gmail.com"].includes(auth.currentUser.email))startInventorySync();});
 
-  const inventoryAdmin=()=>auth.currentUser?.email==='kurousagiseira@gmail.com';
-  function applyInventoryRole(){
-    document.body.classList.toggle('inventory-staff',!inventoryAdmin());
-  }
   function renderItems(){
-    applyInventoryRole();
     const term = $("search").value.trim().toLowerCase();
     const needsOrder = x => !x.pendingOrder && !x.orderHold && Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3);
     const orderCount = inventory.filter(needsOrder).length;
