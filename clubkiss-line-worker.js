@@ -402,7 +402,7 @@ if(path.startsWith('/photo/')){
  if(path==='/photo/push-key'&&req.method==='GET')return photoResponse({publicKey:PUSH_PUBLIC_KEY,configured:!!env.PUSH_VAPID_PRIVATE_KEY});
  if(path==='/photo/push-subscribe'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!(await photoStaffAuthorized(data,env,req)))return photoResponse({error:'スタッフPINが違います'},401);
+  if(await firebasePhotoRole(data.idToken)!=='admin')return photoResponse({error:'管理者認証が必要です'},403);
   if(!env.PUSH_VAPID_PRIVATE_KEY)return photoResponse({error:'CloudflareにPUSH_VAPID_PRIVATE_KEYを設定してください'},503);
   const sub=data.subscription;
   if(!sub||typeof sub.endpoint!=='string'||!sub.keys||typeof sub.keys.p256dh!=='string'||typeof sub.keys.auth!=='string')return photoResponse({error:'通知登録データが不正です'},400);
@@ -412,7 +412,7 @@ if(path.startsWith('/photo/')){
  }
  if(path==='/photo/notifications'&&req.method==='POST'){
   const data=await req.json().catch(()=>({}));
-  if(!(await photoStaffAuthorized(data,env,req)))return photoResponse({error:'スタッフPINが違います'},401);
+  if(await firebasePhotoRole(data.idToken)!=='admin')return photoResponse({error:'管理者認証が必要です'},403);
   const key='photo:notifications',items=JSON.parse(await env.KISS_DATA.get(key)||'[]');
   if(data.action==='delete'){
    const id=String(data.id||'');
