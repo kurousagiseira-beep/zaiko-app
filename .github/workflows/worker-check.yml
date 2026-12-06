@@ -1,0 +1,20 @@
+name: Worker syntax check
+on:
+  push:
+    paths:
+      - clubkiss-line-worker.js
+      - .github/workflows/worker-check.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp clubkiss-line-worker.js /tmp/clubkiss-line-worker.mjs
+          node --check /tmp/clubkiss-line-worker.mjs
