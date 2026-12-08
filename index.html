@@ -142,7 +142,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       <input id="itemName" required maxlength="80">
 
       <label for="itemQty">在庫数</label>
-      <input id="itemQty" type="number" min="0" step="1" required>
+      <input id="itemQty" type="number" min="0" step="1" required><div id="caseFields" class="row hidden"><div class="grow"><label for="caseQty">ケース（24本）</label><input id="caseQty" type="number" min="0" step="1" value="0"></div><div class="grow"><label for="looseQty">バラ本数</label><input id="looseQty" type="number" min="0" max="23" step="1" value="0"></div></div>
 
       <label for="itemMinQty">最低在庫数（この本数以下で警告）</label>
       <input id="itemMinQty" type="number" min="0" step="1" value="3" required>
@@ -254,6 +254,21 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
   window.addEventListener("offline",()=>syncState(false,"オフライン・操作停止"));
   window.addEventListener("online",()=>{if(auth.currentUser && [SHARED_LOGIN_EMAIL,"kurousagiseira@gmail.com"].includes(auth.currentUser.email))startInventorySync();});
 
+  const isSlat = name => String(name??"").normalize("NFKC").includes("スラット");
+  const stockUnit = name => isSlat(name)?24:1;
+  function stockLabel(name,n){n=Number(n??0);return isSlat(name)?Math.floor(n/24)+"ケース"+(n%24?"＋"+n%24+"本":""):n+"本";}
+  function editorUnits(){
+    const slat=isSlat($("itemName").value);
+    $("caseFields").classList.toggle("hidden",!slat);
+    $("itemQty").classList.toggle("hidden",slat);
+    $("itemQty").required=!slat;
+    $("caseQty").required=$("looseQty").required=slat;
+    document.querySelector('label[for="itemQty"]').textContent=slat?"在庫数（ケース・バラ）":"在庫数";
+    $("itemMinQty").readOnly=slat;
+    if(slat)$("itemMinQty").value=24;
+  }
+  function loadEditorQty(n){$("itemQty").value=n;$("caseQty").value=Math.floor(n/24);$("looseQty").value=n%24;editorUnits();}
+  $("itemName").addEventListener("input",editorUnits);
   function renderItems(){
     const term = $("search").value.trim().toLowerCase();
     const needsOrder = x => !x.pendingOrder && !x.orderHold && Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3);
@@ -274,11 +289,11 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
           <div class="name">${escapeHtml(x.name)}</div>
           ${x.orderHold&&!x.pendingOrder?'<div class="badge" style="background:#fef3c7;color:#92400e">🟡 発注保留中</div>':""}
           ${x.pendingOrder?'<div class="badge" style="background:#dcfce7;color:#166534">発注済み '+escapeHtml(x.pendingOrder.count)+escapeHtml(x.pendingOrder.unit)+' ／ 入荷済 '+escapeHtml(x.pendingOrder.received??0)+escapeHtml(x.pendingOrder.unit)+' ／ 残り '+escapeHtml(Number(x.pendingOrder.count)-Number(x.pendingOrder.received??0))+escapeHtml(x.pendingOrder.unit)+' '+escapeHtml(x.pendingOrder.at?.toDate?.().toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})||"")+'</div>':""}
-          <div class="qty">最低在庫数：${Number(minimumForName(x.name) ?? x.minQuantity ?? 3)}本</div>
+          <div class="qty">最低在庫数：${stockLabel(x.name,minimumForName(x.name) ?? x.minQuantity ?? 3)}</div>
           ${Number(x.quantity ?? 0) === 0 ? '<div class="stock-warning">⚠️ 在庫切れ</div>' : Number(x.quantity ?? 0) <= Number(minimumForName(x.name) ?? x.minQuantity ?? 3) ? '<div class="stock-warning">⚠️ 最低在庫数以下</div>' : ""}
         </div>
         <div class="actions">
-          <div class="stepper"><button class="secondary" data-step="-1" data-id="${x.id}" aria-label="1個減らす" ${Number(x.quantity ?? 0) <= 0 ? "disabled" : ""}>−</button><strong>${Number(x.quantity ?? 0)}</strong><button class="primary" data-step="1" data-id="${x.id}" aria-label="1個増やす">＋</button></div>
+          <div class="stepper"><button class="secondary" data-step="-1" data-id="${x.id}" aria-label="${isSlat(x.name)?"1ケース":"1本"}減らす" ${Number(x.quantity ?? 0) < stockUnit(x.name) ? "disabled" : ""}>−</button><strong>${isSlat(x.name)?stockLabel(x.name,x.quantity):Number(x.quantity??0)}</strong><button class="primary" data-step="1" data-id="${x.id}" aria-label="${isSlat(x.name)?"1ケース":"1本"}増やす">＋</button></div>
           ${!x.pendingOrder?'<button class="small" style="background:#fef3c7;color:#92400e" data-hold="'+escapeHtml(x.id)+'">'+(x.orderHold?"保留解除":"発注保留")+'</button>':""}
           ${x.pendingOrder?'<button class="small" style="background:#fef3c7;color:#92400e" data-receive-part="'+escapeHtml(x.id)+'">一部入荷</button><button class="small" style="background:#059669;color:white" data-receive-all="'+escapeHtml(x.id)+'">全数入荷</button>':'<button class="secondary small" data-order-status="'+escapeHtml(x.id)+'">発注済みにする</button>'}
           ${x.pendingOrder?'<button class="secondary small" data-order-cancel="'+escapeHtml(x.id)+'">発注取消</button>':""}
@@ -304,7 +319,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
     const rows=$("orderRows"); rows.replaceChildren();
     for(const x of orderDraft.filter(x=>$("orderAll").checked||x.low||x.checked)){
       const row=document.createElement("div");row.style.cssText="border-bottom:1px solid #e5e7eb;padding:10px 0";
-      const label=document.createElement("label");const check=document.createElement("input");check.type="checkbox";check.style.width="auto";check.checked=x.checked;label.append(check,document.createTextNode(" "+x.name+"（在庫 "+x.stock+"本）"));row.append(label);
+      const label=document.createElement("label");const check=document.createElement("input");check.type="checkbox";check.style.width="auto";check.checked=x.checked;label.append(check,document.createTextNode(" "+x.name+"（在庫 "+stockLabel(x.name,x.stock)+"）"));row.append(label);
       const controls=document.createElement("div");controls.className="row";
       const count=document.createElement("input");count.type="number";count.min="1";count.step="1";count.value=String(x.count);count.setAttribute("aria-label",x.name+"の発注数量");
       const unit=document.createElement("select");unit.style.cssText="font-size:16px;padding:12px;border:1px solid #cbd5e1;border-radius:12px";unit.setAttribute("aria-label",x.name+"の単位");
@@ -317,7 +332,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
     updateOrderPreview();
   }
   $("bulkOrderBtn").addEventListener("click",()=>{
-    orderDraft=inventory.filter(x=>!x.pendingOrder&&!x.orderHold).map(x=>{const stock=Number(x.quantity??0),min=Number(minimumForName(x.name)??x.minQuantity??3);return {id:x.id,name:String(x.name),stock,low:stock<=min,checked:stock<=min,count:Math.max(1,min-stock),unit:"本"};});
+    orderDraft=inventory.filter(x=>!x.pendingOrder&&!x.orderHold).map(x=>{const stock=Number(x.quantity??0),min=Number(minimumForName(x.name)??x.minQuantity??3);return {id:x.id,name:String(x.name),stock,low:stock<=min,checked:stock<=min,count:Math.max(1,Math.ceil((min-stock)/stockUnit(x.name))),unit:isSlat(x.name)?"ケース":"本"};});
     $("orderAll").checked=false;renderOrderRows();$("bulkOrder").showModal();
   });
   $("orderAll").onchange=renderOrderRows;
@@ -329,7 +344,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
         const refs=selected.map(x=>doc(db,"inventory",x.id));
         const snaps=await Promise.all(refs.map(ref=>t.get(ref)));
         if(snaps.some(s=>!s.exists()||s.data().pendingOrder||s.data().orderHold))throw Error("既に発注済みの商品、または削除された商品があります。画面を開き直してください。");
-        selected.forEach((x,i)=>t.update(refs[i],{orderHold:false,pendingOrder:{count:x.count,unit:x.unit,at:serverTimestamp()}}));
+        selected.forEach((x,i)=>t.update(refs[i],{orderHold:false,pendingOrder:{count:x.count,unit:x.unit,...(isSlat(x.name)&&x.unit==="ケース"?{caseSize:24}:{}),at:serverTimestamp()}}));
       });
       $("bulkOrder").close();alert("発注済みに登録しました。");
     }catch(err){alert("登録できませんでした："+err.message);}finally{updateOrderPreview();}
@@ -353,7 +368,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       if(raw===null)return;const amount=Number(raw);
       if(!Number.isSafeInteger(amount)||amount<1||amount>remaining){alert("1〜"+remaining+"の整数を入力してください");return;}
       let per=1;
-      if(p.unit==="ケース"){const v=prompt("1ケースあたりの本数を入力してください",String(p.caseSize??""));if(v===null)return;per=Number(v);}
+      if(p.unit==="ケース"&&isSlat(item.name)&&p.caseSize==null){per=24;}else if(p.unit==="ケース"&&isSlat(item.name)&&Number(p.caseSize)===24){per=24;}else if(p.unit==="ケース"){const v=prompt("1ケースあたりの本数を入力してください",String(p.caseSize??""));if(v===null)return;per=Number(v);}
       if(!Number.isSafeInteger(per)||per<1||!Number.isSafeInteger(amount*per)){alert("本数を確認してください");return;}
       if(!confirm(amount+p.unit+"（"+amount*per+"本）を入荷登録し、在庫に加算しますか？"))return;
       const button=e.target;button.disabled=true;
@@ -381,10 +396,10 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
           if(!confirm(e.target.dataset.orderCancel?"発注済み状態を取り消しますか？":"入荷済みにしますか？ 在庫数は別途更新してください。"))return;
           await updateDoc(doc(db,"inventory",orderId),{pendingOrder:null});
         }else{
-          const raw=prompt("発注数量を入力してください（本またはケースの数量）","1");if(raw===null)return;
+          const raw=prompt(isSlat(item.name)?"発注ケース数を入力してください（1ケース24本）":"発注数量を入力してください（本またはケースの数量）","1");if(raw===null)return;
           const count=Number(raw);if(!Number.isSafeInteger(count)||count<1){alert("正の整数を入力してください");return;}
-          const unit=confirm("ケースで発注しましたか？ OK＝ケース、キャンセル＝本")?"ケース":"本";
-          await runTransaction(db,async t=>{const ref=doc(db,"inventory",orderId);const snap=await t.get(ref);if(!snap.exists()||snap.data().pendingOrder)throw Error("既に発注済み、または商品がありません");t.update(ref,{orderHold:false,pendingOrder:{count,unit,at:serverTimestamp()}});});
+          const unit=isSlat(item.name)?"ケース":confirm("ケースで発注しましたか？ OK＝ケース、キャンセル＝本")?"ケース":"本";
+          await runTransaction(db,async t=>{const ref=doc(db,"inventory",orderId);const snap=await t.get(ref);if(!snap.exists()||snap.data().pendingOrder)throw Error("既に発注済み、または商品がありません");t.update(ref,{orderHold:false,pendingOrder:{count,unit,...(isSlat(item.name)&&unit==="ケース"?{caseSize:24}:{}),at:serverTimestamp()}});});
         }
       }catch(err){alert("発注状態を更新できませんでした："+err.message);}finally{button.disabled=false;}return;
     }
@@ -399,7 +414,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
           const snapshot = await transaction.get(ref);
           if(!snapshot.exists()) throw new Error("商品が見つかりません");
           const current = Number(snapshot.data().quantity ?? 0);
-          const next = current + Number(step);
+          const next = current + Number(step)*stockUnit(snapshot.data().name);
           if(next < 0) return;
           transaction.update(ref,{quantity:next,updatedAt:serverTimestamp()});
         });
@@ -416,8 +431,8 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
       $("editorTitle").textContent = "商品を編集";
       $("editId").value = item.id;
       $("itemName").value = item.name ?? "";
-      $("itemQty").value = Number(item.quantity ?? 0);
       $("itemMinQty").value = Number(minimumForName(item.name) ?? item.minQuantity ?? 3);
+      loadEditorQty(Number(item.quantity ?? 0));
       $("editor").showModal();
     }
 
@@ -432,6 +447,7 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
 
   const configuredMinimums = {"花山":12,"アサヒ瓶ビール":30,"スラット":24,"レモンサワー":24,"ハイボール":24,"壱岐":6,"JAPAN":6,"鍛高譚":6,"梅酒":6,"柚子小町":6,"オレンジジュース":6,"アップルジュース":6,"パイナップルジュース":6,"緑茶":12,"烏龍茶":12,"コーラ":24,"炭酸水":24,"レッドブル":6};
   function minimumForName(name){
+    if(isSlat(name))return 24;
     const normalized=String(name||"").normalize("NFKC").replace(/[\s　・･()（）_-]/g,"").toLowerCase();
     for(const [product,min] of Object.entries(configuredMinimums)){
       const key=product.normalize("NFKC").replace(/[\s　・･()（）_-]/g,"").toLowerCase();
@@ -510,8 +526,8 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
     $("editorTitle").textContent = "商品を追加";
     $("editId").value = "";
     $("itemName").value = "";
-    $("itemQty").value = 0;
     $("itemMinQty").value = 3;
+    loadEditorQty(0);
     $("editor").showModal();
   });
 
@@ -521,11 +537,11 @@ dialog{max-width:calc(100vw - 24px);max-height:85dvh;overflow:auto}
     e.preventDefault();
     const id = $("editId").value;
     const name = $("itemName").value.trim();
-    const quantity = Number($("itemQty").value);
-    const minQuantity = Number($("itemMinQty").value);
+    const quantity = isSlat(name)?Number($("caseQty").value)*24+Number($("looseQty").value):Number($("itemQty").value);
+    const minQuantity = isSlat(name)?24:Number($("itemMinQty").value);
 
     if(!name) return;
-    if(!Number.isInteger(quantity) || quantity < 0){
+    if(!Number.isSafeInteger(quantity) || quantity < 0 || (isSlat(name)&&(!Number.isSafeInteger(Number($("caseQty").value))||Number($("caseQty").value)<0||!Number.isInteger(Number($("looseQty").value))||Number($("looseQty").value)<0||Number($("looseQty").value)>23))){
       alert("在庫数は0以上の整数にしてください。");
       return;
     }
