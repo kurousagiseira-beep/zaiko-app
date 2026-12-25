@@ -26,7 +26,14 @@ header{padding:calc(20px + env(safe-area-inset-top)) 5px 15px;display:flex;align
 .panel{border-radius:var(--radius);border:1px solid var(--line);background:var(--panel);padding:14px;margin-bottom:11px}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.tools input{font-size:15px}
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.filters select{font-size:14px}
-.section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 3px 8px}.section-heading h3{color:var(--gold-hi);font-size:15px}.section-heading small{color:var(--sub);font-size:12px}
+.list-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 2px 10px;flex-wrap:wrap}.fold-actions{display:flex;gap:6px;flex-shrink:0}.fold-actions button{font-size:12px;min-height:36px;padding:6px 10px}
+.category{margin-bottom:9px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.category-toggle{width:100%;border:0;border-radius:0;min-height:57px;padding:12px 13px;display:grid;grid-template-columns:minmax(0,1fr) auto 20px;align-items:center;text-align:left;gap:10px;background:var(--panel);color:var(--gold-hi)}
+.category-toggle:active{transform:none;background:#292a24}.category-toggle[aria-expanded=true]{border-bottom:1px solid var(--line);background:#24251f}
+.category-name{min-width:0;overflow-wrap:anywhere;font-size:16px;font-weight:750}.category-count{display:flex;align-items:baseline;gap:6px;color:var(--sub);white-space:nowrap;font-weight:500;font-size:12px}.category-count b{color:var(--gold-hi);font-size:18px;font-variant-numeric:tabular-nums}.category-chevron{width:10px;height:10px;border-right:2px solid var(--gold);border-bottom:2px solid var(--gold);transform:rotate(45deg);justify-self:center;transition:transform .15s}.category-toggle[aria-expanded=true] .category-chevron{transform:rotate(225deg)}
+.category-body .item{border-left:0;border-right:0;border-radius:0}.category-body .item:first-of-type{border-top:0}.category-body .item:last-of-type{border-bottom:0}
+@media(prefers-reduced-motion:reduce){.category-chevron{transition:none}}
+
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:12px;border:1px solid var(--line);border-top:0;background:var(--panel)}
 .item:first-of-type{border-top:1px solid var(--line)}.item.group-top{border-top:1px solid var(--line);border-radius:12px 12px 0 0}.item.group-bottom{border-radius:0 0 12px 12px}.item.group-top.group-bottom{border-radius:12px}
 .item-title{font-size:15px;font-weight:700;overflow-wrap:anywhere;letter-spacing:.01em}.item-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;align-items:center;color:var(--sub);font-size:11px}
@@ -40,7 +47,7 @@ dialog{width:min(94vw,460px);max-height:85dvh;padding:17px;overflow:auto;border:
 .dialog-desc{font-size:13px;color:var(--sub);margin:7px 0 12px;overflow-wrap:anywhere}.dialog-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.balance{display:flex;justify-content:space-between;align-items:center;background:#171812;border-radius:10px;padding:10px 12px;font-size:14px;color:var(--sub);margin:9px 0}.balance strong{font-size:22px;color:var(--gold-hi);font-variant-numeric:tabular-nums}
 .stepper{display:grid;grid-template-columns:50px 1fr 50px;gap:7px;align-items:center}.stepper input{text-align:center;font-size:21px;font-weight:750}.stepper button{font-size:21px}.error{color:var(--red);font-size:13px;margin-top:10px;min-height:0}.error:empty{display:none}
 .toast{position:fixed;z-index:99;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:92vw;padding:11px 16px;background:#d6b778;color:#211a0d;border-radius:11px;box-shadow:0 8px 30px #0007;font-weight:750;font-size:13px;text-align:center}
-#importPreview{background:#141510;border-radius:10px;padding:11px;margin-top:12px;color:var(--gold-hi);white-space:pre-line;font-size:13px}#resultCount{margin:12px 4px 0;color:var(--sub);font-size:12px}
+#importPreview{background:#141510;border-radius:10px;padding:11px;margin-top:12px;color:var(--gold-hi);white-space:pre-line;font-size:13px}#resultCount{color:var(--sub);font-size:12px}
 @media(min-width:670px){.shell{padding-left:24px;padding-right:24px}.summary>div{padding:16px}.summary b{font-size:32px}.item{grid-template-columns:minmax(0,1fr) 76px minmax(0,240px);align-items:center}.item-actions{grid-column:3}.item-title{font-size:16px}.item-actions button{font-size:13px}}
 @media(max-width:355px){.shell{padding-left:9px;padding-right:9px}.summary>div{padding:10px 7px}.summary b{font-size:24px}.brand-title{font-size:20px}.item{padding:10px 9px}.item-title{font-size:14px}}
 .nav.reader-nav{grid-template-columns:1fr}.reader-item{grid-template-columns:minmax(0,1fr) auto}
@@ -59,7 +66,7 @@ dialog{width:min(94vw,460px);max-height:85dvh;padding:17px;overflow:auto;border:
 <section class="summary" aria-label="在庫概要"><div><span>総在庫数</span><b id="totalCount">0</b><small>本</small></div><div><span>商品種類</span><b id="itemCount">0</b><small>種</small></div><div><span>棚卸未確認</span><b id="uncheckedCount">0</b><small>種</small></div></section>
 <nav class="nav" aria-label="画面切替"><button data-page="stock" class="active" aria-pressed="true">在庫一覧</button><button data-page="history" aria-pressed="false">入出庫履歴</button><button data-page="settings" aria-pressed="false">管理</button></nav>
 <section id="stockPage"><div class="panel"><div class="tools"><input type="search" id="search" placeholder="商品名で検索" aria-label="商品名で検索"><button class="primary" id="addProduct">＋ 商品追加</button></div><div class="filters"><select id="groupFilter" aria-label="カテゴリ"><option value="">全カテゴリ</option></select><select id="statusFilter" aria-label="在庫状態"><option value="all">すべて表示</option><option value="unchecked">棚卸未確認</option><option value="checked">棚卸確認済</option><option value="zero">在庫なし</option></select></div></div>
-<div id="resultCount"></div><div id="stockList"></div></section>
+<div class="list-toolbar"><div id="resultCount" aria-live="polite"></div><div class="fold-actions" id="foldActions" hidden><button type="button" id="expandAll">すべて開く</button><button type="button" id="collapseAll">すべて閉じる</button></div></div><div id="stockList"></div></section>
 <section id="historyPage" hidden><div class="panel"><div class="tools"><h2>在庫変動履歴</h2><button id="exportHistory" class="compact">CSV出力</button></div><label for="historySearch">商品・操作・メモで検索</label><input id="historySearch" type="search" placeholder="履歴を検索"><div id="historyCount" class="logs-heading"></div><div id="historyList"></div><button id="moreHistory" class="subtle" hidden>さらに表示</button></div></section>
 <section id="settingsPage" hidden><div class="panel settings"><h2>初期在庫・バックアップ</h2><p>共有データをCSVまたはJSONで保存できます。商品追加・初期登録は管理者のみ。</p><button id="openImport" class="primary">初期在庫CSVを読み込む</button><button id="exportStock">在庫一覧をCSV出力</button><button id="exportAll">履歴を含めてバックアップ（JSON）</button><p>安全のためJSONの上書き復元は停止しています。必要な場合は管理者にご相談ください。</p><p>既存の商品は初期在庫の再読み込みでは上書きしません。本数は棚卸で訂正できます。</p></div><div class="panel settings" id="migrationPanel" hidden><h2>旧端末のデータ移行</h2><p id="migrationNote"></p><button id="localExport">以前の端末データをバックアップ</button><button id="migrateLocal" class="primary">旧端末の在庫を共有登録</button></div></section></div>
 </main>
@@ -152,6 +159,20 @@ function showToast(s){$('toast').textContent=s;$('toast').hidden=false;clearTime
 const ITEMS='first_premium_items', EVENTS='first_premium_events';
 const ADMIN='kurousagiseira@gmail.com', STAFF='kurousagiseira+staff@gmail.com';
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
+let openCategories=new Set(),filterCategories=new Set(),foldFilterKey='',visibleCategories=[];
+const activeCategorySet=()=>foldFilterKey?filterCategories:openCategories;
+function resetFolds(){openCategories.clear();filterCategories.clear();foldFilterKey='';visibleCategories=[];}
+function refreshFoldButtons(){
+ const opened=activeCategorySet();
+ $('foldActions').hidden=visibleCategories.length===0;
+ $('expandAll').disabled=visibleCategories.every(g=>opened.has(g));
+ $('collapseAll').disabled=visibleCategories.every(g=>!opened.has(g));
+}
+function setAllCategories(open){
+ const opened=activeCategorySet();
+ for(const g of visibleCategories){if(open)opened.add(g);else opened.delete(g)}
+ renderStock();
+}
 let account=null, isAdmin=false, privateReader=false, readerProfileReady=false, readerModeReady=false, connected=false, itemReady=false, eventReady=false, subscriptions=[], authGeneration=0, seedText='', busy=false;
 const itemRef=id=>doc(db,ITEMS,id), eventRef=id=>doc(db,EVENTS,id);
 const safeError=e=>e?.code==='permission-denied'?'アクセス許可がありません。管理者にFirebaseの設定を確認してください。':e?.code==='unavailable'?'通信が切れました。再接続後に確認してください。':e?.message||'操作に失敗しました';
@@ -257,7 +278,7 @@ $('logoutBtn').onclick=async()=>{await signOut(auth);localStorage.setItem('kiss_
 $('operator').addEventListener('change',()=>{try{sessionStorage.setItem('premium_operator', $('operator').value.trim())}catch{};if(connected&&seedText)setConnection()});
 try{$('operator').value=sessionStorage.getItem('premium_operator')||''}catch{}
 onAuthStateChanged(auth,async user=>{
- const authCheck=++authGeneration;removeListeners();account=null;isAdmin=privateReader=false;
+ const authCheck=++authGeneration;removeListeners();resetFolds();account=null;isAdmin=privateReader=false;
  readerProfileReady=readerModeReady=false;state=empty();itemReady=eventReady=false;setConnection();
  $('authStatus').textContent=user?'アカウントの利用権限を確認中…':'ポータルと同じアカウントでログインしてください';
  $('loginForm').hidden=!!user;$('logoutBtn').hidden=!user;$('operatorBox').hidden=true;$('addProduct').hidden=true;$('openImport').hidden=true;
@@ -292,13 +313,19 @@ function render(){
  $('groups').replaceChildren(...groups.map(g=>new Option(g)));renderStock();renderHistory();
 }
 function renderStock(){
- if(storageError){$('stockList').innerHTML='<div class="blank">'+esc(storageError)+'</div>';return}
+ if(storageError){visibleCategories=[];refreshFoldButtons();$('stockList').innerHTML='<div class="blank">'+esc(storageError)+'</div>';return}
  const search=norm($('search').value),group=$('groupFilter').value,status=$('statusFilter').value;
  const items=state.items.filter(x=>(!search||norm(x.name+x.group).includes(search))&&(!group||x.group===group)&&(status==='all'||status==='unchecked'&&!x.verifiedAt||status==='checked'&&x.verifiedAt||status==='zero'&&x.qty===0));
+ const groups=[...new Set(items.map(x=>x.group))];
+ // Preserve manual expansions across snapshots and temporarily open search/filter matches.
+ const filtered=!!search||!!group||status!=='all';
+ const key=filtered?JSON.stringify([search,group,status]):'';
+ if(key!==foldFilterKey){foldFilterKey=key;filterCategories=new Set(key?groups:[])}
+ visibleCategories=groups;refreshFoldButtons();
  $('resultCount').textContent=items.length+'種類を表示';
  if(!state.items.length){$('stockList').innerHTML='<div class="blank"><strong>高額ボトルの初期登録</strong>'+(isAdmin?'初期在庫CSVを読み込み、棚卸で現物の本数を確認してください。<br><button id="emptyImport" class="primary">初期在庫を読み込む</button><br>旧端末から移行する場合は「管理」へ。':'管理者による初期登録をお待ちください。')+'</div>';return}
  if(!items.length){$('stockList').innerHTML='<div class="blank">該当する商品がありません</div>';return}
- const groups=[...new Set(items.map(x=>x.group))];$('stockList').innerHTML=groups.map(g=>{const rows=items.filter(x=>x.group===g);return '<div class="section-heading"><h3>'+esc(g)+'</h3><small>'+rows.length+'種 ／ '+rows.reduce((a,x)=>a+x.qty,0)+'本</small></div>'+rows.map((x,i)=>'<article class="item '+(privateReader?'reader-item ':'')+(i===0?'group-top ':'')+(i===rows.length-1?'group-bottom':'')+'"><div><div class="item-title">'+esc(x.name)+'</div><div class="item-meta"><span class="status '+(x.verifiedAt?'ok':'')+'">'+(x.verifiedAt?'棚卸済':'未確認')+'</span>'+(x.qty===0?'<span class="status zero">在庫なし</span>':'')+(x.verifiedAt?'<span>'+esc(dateLabel(x.verifiedAt))+'</span>':'')+'</div></div><div class="item-qty '+(x.qty===0?'zero':'')+'"><strong>'+x.qty+'</strong><small>本</small></div>'+(privateReader?'':'<div class="item-actions"><button class="positive" data-move="入庫" data-id="'+esc(x.id)+'">＋ 入庫</button><button class="negative" data-move="出庫" data-id="'+esc(x.id)+'" '+(x.qty===0?'disabled':'')+'>− 出庫</button><button data-move="棚卸" data-id="'+esc(x.id)+'">✓ 棚卸</button></div>')+'</article>').join('')}).join('');
+ const opened=activeCategorySet();$('stockList').innerHTML=groups.map((g,idx)=>{const rows=items.filter(x=>x.group===g),isOpen=opened.has(g),bodyId='category-body-'+idx;return '<section class="category"><button type="button" class="category-toggle" data-category="'+esc(g)+'" aria-expanded="'+isOpen+'" aria-controls="'+bodyId+'"><span class="category-name">'+esc(g)+'</span><span class="category-count">'+rows.length+'種 / <b>'+rows.reduce((a,x)=>a+x.qty,0)+'</b>本</span><span class="category-chevron" aria-hidden="true"></span></button><div class="category-body" id="'+bodyId+'" '+(isOpen?'':'hidden')+'>'+rows.map((x,i)=>'<article class="item '+(privateReader?'reader-item ':'')+(i===0?'group-top ':'')+(i===rows.length-1?'group-bottom':'')+'"><div><div class="item-title">'+esc(x.name)+'</div><div class="item-meta"><span class="status '+(x.verifiedAt?'ok':'')+'">'+(x.verifiedAt?'棚卸済':'未確認')+'</span>'+(x.qty===0?'<span class="status zero">在庫なし</span>':'')+(x.verifiedAt?'<span>'+esc(dateLabel(x.verifiedAt))+'</span>':'')+'</div></div><div class="item-qty '+(x.qty===0?'zero':'')+'"><strong>'+x.qty+'</strong><small>本</small></div>'+(privateReader?'':'<div class="item-actions"><button class="positive" data-move="入庫" data-id="'+esc(x.id)+'">＋ 入庫</button><button class="negative" data-move="出庫" data-id="'+esc(x.id)+'" '+(x.qty===0?'disabled':'')+'>− 出庫</button><button data-move="棚卸" data-id="'+esc(x.id)+'">✓ 棚卸</button></div>')+'</article>').join('')+'</div></section>'}).join('');
 }
 function renderHistory(){
  const q=norm($('historySearch').value),rows=state.history.filter(x=>!q||norm([x.name,x.kind,x.reason,x.note,x.operator,x.actorRole].join('')).includes(q));
@@ -321,7 +348,17 @@ function previewImport(){try{const rows=parseCSV($('importText').value);const ex
 function download(filename,text,type){const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500)}
 const dayName=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 document.querySelector('.nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)setPage(b.dataset.page)});
-$('stockList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='emptyImport')openImport();else if(b.dataset.move)openMove(b.dataset.id,b.dataset.move)});
+$('stockList').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.category!==undefined){
+  const g=b.dataset.category,opened=activeCategorySet(),next=!opened.has(g);
+  if(next)opened.add(g);else opened.delete(g);
+  b.setAttribute('aria-expanded',String(next));const body=$(b.getAttribute('aria-controls'));if(body)body.hidden=!next;
+  refreshFoldButtons();return;
+ }
+ if(b.id==='emptyImport')openImport();else if(b.dataset.move)openMove(b.dataset.id,b.dataset.move);
+});
+$('expandAll').onclick=()=>setAllCategories(true);$('collapseAll').onclick=()=>setAllCategories(false);
 for(const id of ['search','groupFilter','statusFilter'])$(id).addEventListener(id==='search'?'input':'change',renderStock);
 $('historySearch').addEventListener('input',()=>{historyLimit=50;renderHistory()});$('moreHistory').onclick=()=>{historyLimit+=50;renderHistory()};
 for(const b of document.querySelectorAll('[data-close]'))b.addEventListener('click',()=>$(b.dataset.close).close());
