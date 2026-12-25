@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121211">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>CLUB KISS | 高額ボトル在庫</title>
+<style>
+:root{color-scheme:dark;--bg:#111210;--panel:#1c1d1a;--panel2:#22231f;--gold:#d6b778;--gold-hi:#efd597;--text:#f6f1e7;--sub:#b3b1a7;--line:#3d3b31;--green:#8fd2ad;--red:#f1a39a;--radius:15px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",system-ui,sans-serif}
+button,input,select,textarea{font:inherit}button{color:var(--text);background:#292b26;border:1px solid #555347;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:650;min-height:44px}button:active{transform:scale(.98)}button:disabled{opacity:.4;cursor:not-allowed;transform:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.primary{background:var(--gold);color:#201b11;border-color:var(--gold)}button.negative{color:var(--red);border-color:#73524c}button.positive{color:var(--green);border-color:#4d6657}button.subtle{background:transparent;color:var(--sub)}button.compact{padding:8px 10px;min-height:40px;font-size:13px}
+input,select,textarea{width:100%;min-width:0;min-height:44px;background:#10110f;border:1px solid #4c4b40;border-radius:10px;padding:10px 12px;color:var(--text);font-size:16px}input::placeholder,textarea::placeholder{color:#827f76}textarea{resize:vertical}label{display:block;font-size:13px;color:var(--sub);margin:13px 0 6px}p{margin:0}h1,h2,h3{margin:0;line-height:1.3}h2{font-size:19px}h3{font-size:15px}
+[hidden]{display:none!important}
+.shell{max-width:850px;margin:auto;padding:0 14px calc(30px + env(safe-area-inset-bottom))}
+header{padding:calc(20px + env(safe-area-inset-top)) 5px 15px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-size:12px;font-weight:800;color:var(--gold);letter-spacing:.14em}.brand-title{font-size:23px;letter-spacing:.02em;font-weight:800;margin-top:2px}
+.mode{font-size:11px;color:var(--gold-hi);border:1px solid #6f5c38;padding:5px 8px;white-space:nowrap;border-radius:7px;background:#292418}
+.notice{padding:11px 13px;margin-bottom:12px;border-radius:10px;border:1px solid #4e4736;background:#232118;font-size:12px;color:#d9cbaa}
+.summary{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:7px;margin-bottom:13px}
+.summary>div{padding:13px 10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.summary span{display:block;font-size:11px;color:var(--sub);white-space:nowrap}.summary b{font-variant-numeric:tabular-nums;font-size:27px;line-height:1.3;color:var(--gold-hi)}.summary small{font-size:12px;color:var(--sub);margin-left:2px}
+.nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:4px;border:1px solid var(--line);border-radius:12px;background:#171814;margin-bottom:15px}
+.nav button{background:transparent;border:0;padding:10px 2px;min-height:40px;color:var(--sub);font-size:14px}.nav button.active{background:var(--gold);color:#201b11}
+.panel{border-radius:var(--radius);border:1px solid var(--line);background:var(--panel);padding:14px;margin-bottom:11px}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.tools input{font-size:15px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.filters select{font-size:14px}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 3px 8px}.section-heading h3{color:var(--gold-hi);font-size:15px}.section-heading small{color:var(--sub);font-size:12px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:12px;border:1px solid var(--line);border-top:0;background:var(--panel)}
+.item:first-of-type{border-top:1px solid var(--line)}.item.group-top{border-top:1px solid var(--line);border-radius:12px 12px 0 0}.item.group-bottom{border-radius:0 0 12px 12px}.item.group-top.group-bottom{border-radius:12px}
+.item-title{font-size:15px;font-weight:700;overflow-wrap:anywhere;letter-spacing:.01em}.item-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;align-items:center;color:var(--sub);font-size:11px}
+.status{display:inline-block;border-radius:5px;padding:2px 5px;background:#38342a;color:#d9c493;font-size:10px}.status.ok{background:#26392c;color:var(--green)}.status.zero{background:#412b29;color:var(--red)}
+.item-qty{text-align:right;display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}.item-qty strong{font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--gold-hi)}.item-qty small{font-size:12px;color:var(--sub)}.item-qty.zero strong{color:var(--red)}
+.item-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.item-actions button{font-size:13px;min-height:41px;padding:7px 4px}
+.blank{text-align:center;padding:28px 16px;color:var(--sub);border:1px dashed #535043;border-radius:12px;margin:15px 0}.blank strong{display:block;color:var(--text);font-size:17px;margin-bottom:8px}.blank button{margin-top:15px}
+.log{border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}.log:last-child{border-bottom:0}.log strong{font-size:14px;overflow-wrap:anywhere}.log small{color:var(--sub);font-size:12px}.log .amount{font-size:20px;font-weight:750;text-align:right;font-variant-numeric:tabular-nums}.log .add{color:var(--green)}.log .sub{color:var(--red)}.log .meta{grid-column:1/-1;overflow-wrap:anywhere}.logs-heading{font-size:12px;color:var(--sub);margin:5px 0 10px}
+.settings button{width:100%;margin:9px 0 0;text-align:left}.settings p{font-size:13px;color:var(--sub);margin-top:8px}
+dialog{width:min(94vw,460px);max-height:85dvh;padding:17px;overflow:auto;border:1px solid #8f774c;border-radius:16px;background:#1d1e1a;color:var(--text);box-shadow:0 10px 50px #000b;overscroll-behavior:contain}dialog::backdrop{background:#000a}dialog h2{color:var(--gold-hi);margin-bottom:10px}body:has(dialog[open]){overflow:hidden}
+.dialog-desc{font-size:13px;color:var(--sub);margin:7px 0 12px;overflow-wrap:anywhere}.dialog-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.balance{display:flex;justify-content:space-between;align-items:center;background:#171812;border-radius:10px;padding:10px 12px;font-size:14px;color:var(--sub);margin:9px 0}.balance strong{font-size:22px;color:var(--gold-hi);font-variant-numeric:tabular-nums}
+.stepper{display:grid;grid-template-columns:50px 1fr 50px;gap:7px;align-items:center}.stepper input{text-align:center;font-size:21px;font-weight:750}.stepper button{font-size:21px}.error{color:var(--red);font-size:13px;margin-top:10px;min-height:0}.error:empty{display:none}
+.toast{position:fixed;z-index:99;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:92vw;padding:11px 16px;background:#d6b778;color:#211a0d;border-radius:11px;box-shadow:0 8px 30px #0007;font-weight:750;font-size:13px;text-align:center}
+#importPreview{background:#141510;border-radius:10px;padding:11px;margin-top:12px;color:var(--gold-hi);white-space:pre-line;font-size:13px}#resultCount{margin:12px 4px 0;color:var(--sub);font-size:12px}
+@media(min-width:670px){.shell{padding-left:24px;padding-right:24px}.summary>div{padding:16px}.summary b{font-size:32px}.item{grid-template-columns:minmax(0,1fr) 76px minmax(0,240px);align-items:center}.item-actions{grid-column:3}.item-title{font-size:16px}.item-actions button{font-size:13px}}
+@media(max-width:355px){.shell{padding-left:9px;padding-right:9px}.summary>div{padding:10px 7px}.summary b{font-size:24px}.brand-title{font-size:20px}.item{padding:10px 9px}.item-title{font-size:14px}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header><div><div class="brand">CLUB KISS · FIRST</div><h1 class="brand-title">高額ボトル在庫</h1></div><span class="mode">端末保存・試験版</span></header>
+<p class="notice">通常在庫・電子伝票・SECONDとは未接続。現在の端末内だけで記録します。</p>
+<section class="summary" aria-label="在庫概要"><div><span>総在庫数</span><b id="totalCount">0</b><small>本</small></div><div><span>商品種類</span><b id="itemCount">0</b><small>種</small></div><div><span>棚卸未確認</span><b id="uncheckedCount">0</b><small>種</small></div></section>
+<nav class="nav" aria-label="画面切替"><button data-page="stock" class="active" aria-pressed="true">在庫一覧</button><button data-page="history" aria-pressed="false">入出庫履歴</button><button data-page="settings" aria-pressed="false">管理</button></nav>
+<section id="stockPage"><div class="panel"><div class="tools"><input type="search" id="search" placeholder="商品名で検索" aria-label="商品名で検索"><button class="primary" id="addProduct">＋ 商品追加</button></div><div class="filters"><select id="groupFilter" aria-label="カテゴリ"><option value="">全カテゴリ</option></select><select id="statusFilter" aria-label="在庫状態"><option value="all">すべて表示</option><option value="unchecked">棚卸未確認</option><option value="checked">棚卸確認済</option><option value="zero">在庫なし</option></select></div></div>
+<div id="resultCount"></div><div id="stockList"></div></section>
+<section id="historyPage" hidden><div class="panel"><div class="tools"><h2>在庫変動履歴</h2><button id="exportHistory" class="compact">CSV出力</button></div><label for="historySearch">商品・操作・メモで検索</label><input id="historySearch" type="search" placeholder="履歴を検索"><div id="historyCount" class="logs-heading"></div><div id="historyList"></div><button id="moreHistory" class="subtle" hidden>さらに表示</button></div></section>
+<section id="settingsPage" hidden><div class="panel settings"><h2>初期在庫・バックアップ</h2><p>共有されていない端末内データです。CSVで定期的に控えを残してください。</p><button id="openImport" class="primary">初期在庫CSVを読み込む</button><button id="exportStock">在庫一覧をCSV出力</button><button id="exportAll">履歴を含めてバックアップ（JSON）</button><button id="restoreBackup">バックアップを読み込む（空の端末のみ）</button><input type="file" accept=".json,application/json" id="backupFile" hidden><p>既存の商品は初期在庫の再読み込みでは上書きしません。本数は棚卸で訂正できます。</p></div></section>
+</main>
+
+<dialog id="moveDialog"><form id="moveForm"><h2 id="moveTitle">在庫を変更</h2><p id="moveProduct" class="dialog-desc"></p><div class="balance"><span>現在の在庫</span><strong id="moveBefore">0本</strong></div><label id="amountLabel" for="moveAmount">数量（本）</label><div class="stepper"><button type="button" id="moveMinus" aria-label="1減らす">−</button><input id="moveAmount" type="number" min="1" max="9999" inputmode="numeric" step="1" required><button type="button" id="movePlus" aria-label="1増やす">＋</button></div><div class="balance"><span>変更後</span><strong id="moveAfter">—</strong></div><label for="moveReason">理由</label><select id="moveReason"></select><label for="moveNote">メモ（任意）</label><textarea id="moveNote" maxlength="200" rows="2" placeholder="例：卓番号・保管場所"></textarea><p class="error" id="moveError" role="alert"></p><div class="dialog-actions"><button type="button" data-close="moveDialog">戻る</button><button class="primary" type="submit">確定</button></div></form></dialog>
+<dialog id="addDialog"><form id="addForm"><h2>商品追加</h2><label for="newGroup">カテゴリ</label><input id="newGroup" required maxlength="50" placeholder="例：アルマンド" list="groups"><datalist id="groups"></datalist><label for="newName">商品名</label><input id="newName" maxlength="100" required placeholder="銘柄・色・種類"><label for="newQty">初期在庫（本）</label><input id="newQty" type="number" min="0" max="9999" step="1" inputmode="numeric" value="0" required><p class="dialog-desc">登録時は棚卸未確認になります。</p><p id="addError" class="error" role="alert"></p><div class="dialog-actions"><button data-close="addDialog" type="button">戻る</button><button class="primary" type="submit">登録</button></div></form></dialog>
+<dialog id="importDialog"><form id="importForm"><h2>初期在庫の読み込み</h2><p class="dialog-desc">初期在庫CSVを選択するか、カテゴリ・商品名・本数の一覧を貼り付けてください。読み込んだ商品は棚卸未確認になります。</p><label for="importFile">CSVファイル</label><input id="importFile" type="file" accept=".csv,text/csv,text/plain"><label for="importText">またはCSVを貼り付け</label><textarea id="importText" rows="4" placeholder="カテゴリ,商品名,在庫本数"></textarea><button type="button" id="previewImport" style="width:100%;margin-top:8px">読み込み内容を確認</button><div id="importPreview" hidden aria-live="polite"></div><p id="importError" class="error" role="alert"></p><div class="dialog-actions"><button type="button" data-close="importDialog">戻る</button><button class="primary" type="submit" id="applyImport" disabled>登録する</button></div></form></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+'use strict';
+const KEY='club-kiss-first-premium-bottles-v1';
+const MAX=9999, MAX_ITEMS=1000;
+const validQty=n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX;
+const norm=s=>String(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+const str=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.trim().length<=max;
+const empty=()=>({version:1,revision:0,items:[],history:[]});
+const now=()=>new Date().toISOString();
+const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+const fail=m=>{throw Error(m)};
+function validate(s){
+ if(!s||s.version!==1||!Number.isSafeInteger(s.revision)||s.revision<0||!Array.isArray(s.items)||!Array.isArray(s.history)||s.items.length>MAX_ITEMS)fail('在庫データの形式が不正です');
+ const ids=new Set(),names=new Set();
+ for(const x of s.items){if(!x||!str(x.id,180)||ids.has(x.id)||!str(x.group,50)||!str(x.name,100)||names.has(norm(x.name))||!validQty(x.qty)||!(x.verifiedAt===null||typeof x.verifiedAt==='string'))fail('商品データの形式が不正です');ids.add(x.id);names.add(norm(x.name));}
+ for(const h of s.history){if(!h||!str(h.id,180)||!str(h.name,100)||!str(h.kind,30)||typeof h.at!=='string'||!validQty(h.before)||!validQty(h.after)||typeof h.reason!=='string'||typeof h.note!=='string')fail('履歴データの形式が不正です');}
+ return s;
+}
+function summary(s){return {qty:s.items.reduce((a,x)=>a+x.qty,0),items:s.items.length,unchecked:s.items.filter(x=>!x.verifiedAt).length}}
+function event(x,kind,before,after,reason,note='',at=now()){return {id:uid(),itemId:x.id,name:x.name,group:x.group,kind,before,after,reason,note,at}}
+function insertRows(s,rows,at=now()){
+ const exists=new Set(s.items.map(x=>norm(x.name)));let added=0,skipped=0;
+ for(const r of rows){
+  if(!str(r.group,50)||!str(r.name,100)||!validQty(r.qty))fail('カテゴリ・商品名・本数を確認してください');
+  if(exists.has(norm(r.name))){skipped++;continue}
+  if(s.items.length>=MAX_ITEMS)fail('商品数の上限を超えています');
+  const x={id:uid(),name:r.name.trim(),group:r.group.trim(),qty:r.qty,verifiedAt:null,createdAt:at,updatedAt:at};
+  s.items.push(x);s.history.unshift(event(x,'初期登録',0,x.qty,'初期在庫・仮棚卸','',at));exists.add(norm(x.name));added++;
+ }
+ return {added,skipped};
+}
+function move(s,id,kind,amount,reason,note,expectedQty,at=now()){
+ const item=s.items.find(x=>x.id===id);if(!item)fail('商品が見つかりません');
+ if(item.qty!==expectedQty)fail('別の画面で本数が変更されました。開き直してください');
+ if(!validQty(amount)||!str(reason,60)||typeof note!=='string'||note.length>200)fail('数量・理由を確認してください');
+ const before=item.qty;
+ if(kind==='入庫'){if(amount<1)fail('1本以上を入力してください');item.qty=before+amount}
+ else if(kind==='出庫'){if(amount<1)fail('1本以上を入力してください');item.qty=before-amount}
+ else if(kind==='棚卸'){item.qty=amount;item.verifiedAt=at}
+ else fail('操作を確認してください');
+ if(!validQty(item.qty)){item.qty=before;fail('在庫数を超えて出庫できません（上限9,999本）')}
+ item.updatedAt=at;s.history.unshift(event(item,kind,before,item.qty,reason,note.trim(),at));return item;
+}
+function parseCSV(input){
+ const text=input.replace(/^\uFEFF/,'');if(text.length>500000)fail('ファイルが大きすぎます');
+ const rows=[];let row=[],field='',quoted=false,closed=false;
+ const pushField=()=>{row.push(field);field='';closed=false};const pushRow=()=>{pushField();if(row.some(x=>x.trim()))rows.push(row);row=[]};
+ for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}
+  if(c===',' ){pushField();continue}if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;pushRow();continue}
+  if(closed)fail('CSVの引用符が不正です');if(c==='"'){if(field)fail('CSVの引用符が不正です');quoted=true}else field+=c;
+ }
+ if(quoted)fail('CSVの引用符が閉じられていません');if(row.length||field)pushRow();
+ if(!rows.length)fail('読み込む商品がありません');
+ const head=rows[0].map(s=>s.trim());if((head[0]==='カテゴリ'||head[0]==='category')&&(head[1]==='商品名'||head[1]==='name'))rows.shift();
+ if(!rows.length||rows.length>MAX_ITEMS)fail('商品数を確認してください');const seen=new Set();
+ return rows.map((r,i)=>{if(r.length!==3||!str(r[0],50)||!str(r[1],100)||!/^\d+$/.test(r[2].trim())||!validQty(Number(r[2])))fail((i+1)+'行目のカテゴリ・商品名・在庫本数を確認してください');
+  if(seen.has(norm(r[1])))fail('商品名が重複しています：'+r[1]);seen.add(norm(r[1]));return {group:r[0].trim(),name:r[1].trim(),qty:Number(r[2])}
+ });
+}
+const quote=s=>'"'+String(s).replaceAll('"','""')+'"';
+const csv=rows=>'\uFEFF'+rows.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
+// Protect CSV cells when a text label is opened in a spreadsheet.
+const spreadsheetText=s=>/^[=+\-@\t\r]/.test(String(s))?"'"+s:s;
+const storeAPI={load(){const raw=localStorage.getItem(KEY);return raw?validate(JSON.parse(raw)):empty()},save(s){localStorage.setItem(KEY,JSON.stringify(validate(s)))}};
+let state=empty(),storageError='',page='stock',activeMove=null,importRows=null,historyLimit=50,toastTimer;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dateLabel=s=>{try{return new Intl.DateTimeFormat('ja-JP',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Tokyo'}).format(new Date(s))}catch{return '日時不明'}};
+function showToast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2600)}
+function readState(){try{state=storeAPI.load();storageError=''}catch(e){storageError='保存データを読み込めません。データを上書きしないため変更を停止しています。';}return state}
+async function mutate(fn){
+ if(storageError)fail(storageError);
+ const action=()=>{const next=storeAPI.load(),out=fn(next);next.revision++;storeAPI.save(next);state=next;render();return out};
+ try{return navigator.locks?.request?await navigator.locks.request(KEY,action):action()}catch(e){throw Error(e?.name==='QuotaExceededError'?'端末の保存容量が不足しています。バックアップを保存してください。':e.message)}
+}
+function setPage(p){page=p;for(const b of document.querySelectorAll('nav button')){const a=b.dataset.page===p;b.classList.toggle('active',a);b.setAttribute('aria-pressed',String(a))}
+ for(const v of ['stock','history','settings'])$(v+'Page').hidden=v!==p;
+ if(p==='history'){historyLimit=50;renderHistory()}window.scrollTo({top:0,behavior:'instant'});
+}
+function render(){
+ const s=summary(state);$('totalCount').textContent=s.qty.toLocaleString('ja-JP');$('itemCount').textContent=s.items;$('uncheckedCount').textContent=s.unchecked;
+ const groups=[...new Set(state.items.map(x=>x.group))],selected=$('groupFilter').value;
+ $('groupFilter').replaceChildren(new Option('全カテゴリ',''),...groups.map(g=>new Option(g,g)));$('groupFilter').value=groups.includes(selected)?selected:'';
+ $('groups').replaceChildren(...groups.map(g=>new Option(g)));renderStock();renderHistory();
+}
+function renderStock(){
+ if(storageError){$('stockList').innerHTML='<div class="blank">'+esc(storageError)+'</div>';return}
+ const search=norm($('search').value),group=$('groupFilter').value,status=$('statusFilter').value;
+ const items=state.items.filter(x=>(!search||norm(x.name+x.group).includes(search))&&(!group||x.group===group)&&(status==='all'||status==='unchecked'&&!x.verifiedAt||status==='checked'&&x.verifiedAt||status==='zero'&&x.qty===0));
+ $('resultCount').textContent=items.length+'種類を表示';
+ if(!state.items.length){$('stockList').innerHTML='<div class="blank"><strong>高額ボトルの初期登録</strong>初期在庫CSVを読み込み、棚卸で現物の本数を確認してください。<br><button id="emptyImport" class="primary">初期在庫を読み込む</button></div>';return}
+ if(!items.length){$('stockList').innerHTML='<div class="blank">該当する商品がありません</div>';return}
+ const groups=[...new Set(items.map(x=>x.group))];$('stockList').innerHTML=groups.map(g=>{const rows=items.filter(x=>x.group===g);return '<div class="section-heading"><h3>'+esc(g)+'</h3><small>'+rows.length+'種 ／ '+rows.reduce((a,x)=>a+x.qty,0)+'本</small></div>'+rows.map((x,i)=>'<article class="item '+(i===0?'group-top ':'')+(i===rows.length-1?'group-bottom':'')+'"><div><div class="item-title">'+esc(x.name)+'</div><div class="item-meta"><span class="status '+(x.verifiedAt?'ok':'')+'">'+(x.verifiedAt?'棚卸済':'未確認')+'</span>'+(x.qty===0?'<span class="status zero">在庫なし</span>':'')+(x.verifiedAt?'<span>'+esc(dateLabel(x.verifiedAt))+'</span>':'')+'</div></div><div class="item-qty '+(x.qty===0?'zero':'')+'"><strong>'+x.qty+'</strong><small>本</small></div><div class="item-actions"><button class="positive" data-move="入庫" data-id="'+esc(x.id)+'">＋ 入庫</button><button class="negative" data-move="出庫" data-id="'+esc(x.id)+'" '+(x.qty===0?'disabled':'')+'>− 出庫</button><button data-move="棚卸" data-id="'+esc(x.id)+'">✓ 棚卸</button></div></article>').join('')}).join('');
+}
+function renderHistory(){
+ const q=norm($('historySearch').value),rows=state.history.filter(x=>!q||norm([x.name,x.kind,x.reason,x.note].join('')).includes(q));
+ $('historyCount').textContent=rows.length+'件';$('moreHistory').hidden=rows.length<=historyLimit;
+ $('historyList').innerHTML=rows.length?rows.slice(0,historyLimit).map(h=>{const d=h.after-h.before;return '<article class="log"><div><strong>'+esc(h.name)+'</strong><br><small>'+esc(h.kind)+' · '+esc(dateLabel(h.at))+'</small></div><div><div class="amount '+(d>0?'add':d<0?'sub':'')+'">'+(d>0?'+':'')+d+'本</div><small>'+h.before+' → '+h.after+'本</small></div><small class="meta">'+esc(h.reason)+(h.note?' ／ '+esc(h.note):'')+'</small></article>'}).join(''):'<p class="blank">まだ履歴はありません</p>';
+}
+function openMove(id,kind){
+ readState();if(storageError)return showToast(storageError);
+ const x=state.items.find(y=>y.id===id);if(!x)return showToast('商品が見つかりません');
+ activeMove={id,kind,expectedQty:x.qty};$('moveTitle').textContent=kind==='棚卸'?'棚卸・実数確認':kind+'登録';$('moveProduct').textContent=x.name;$('moveBefore').textContent=x.qty+'本';$('amountLabel').textContent=kind==='棚卸'?'現物の本数（本）':'数量（本）';
+ const n=$('moveAmount');n.min=kind==='棚卸'?'0':'1';n.max=kind==='出庫'?String(x.qty):String(MAX);n.value=kind==='棚卸'?x.qty:1;
+ const options=kind==='入庫'?['入荷','返品・返却','その他']:kind==='出庫'?['提供・販売','移動','破損・廃棄','その他']:['現物確認・棚卸'];
+ $('moveReason').replaceChildren(...options.map(v=>new Option(v,v)));$('moveNote').value='';$('moveError').textContent='';updateMovePreview();$('moveDialog').showModal();
+}
+function updateMovePreview(){if(!activeMove)return;const input=$('moveAmount'),amount=Number(input.value),b=activeMove.expectedQty,kind=activeMove.kind;
+ const after=kind==='棚卸'?amount:kind==='入庫'?b+amount:b-amount;$('moveAfter').textContent=input.value!==''&&validQty(amount)&&validQty(after)&&!(kind!=='棚卸'&&amount===0)?after+'本':'—';
+ $('moveMinus').disabled=amount<=Number(input.min);$('movePlus').disabled=amount>=Number(input.max)}
+function openImport(text=''){$('importFile').value='';$('importText').value=text;$('importPreview').hidden=true;$('applyImport').disabled=true;$('importError').textContent='';importRows=null;$('importDialog').showModal();if(text)previewImport()}
+function previewImport(){try{const rows=parseCSV($('importText').value);const existing=new Set(readState().items.map(x=>norm(x.name)));const fresh=rows.filter(x=>!existing.has(norm(x.name)));importRows=rows;$('importError').textContent='';$('importPreview').textContent='読み込み：'+rows.length+'種類・'+rows.reduce((a,x)=>a+x.qty,0)+'本\n新規登録：'+fresh.length+'種類・'+fresh.reduce((a,x)=>a+x.qty,0)+'本\n登録済み '+(rows.length-fresh.length)+'種類は上書きしません。';$('importPreview').hidden=false;$('applyImport').disabled=fresh.length===0||!!storageError}catch(e){importRows=null;$('importPreview').hidden=true;$('applyImport').disabled=true;$('importError').textContent=e.message}}
+function download(filename,text,type){const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+const dayName=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+document.querySelector('.nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)setPage(b.dataset.page)});
+$('stockList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='emptyImport')openImport();else if(b.dataset.move)openMove(b.dataset.id,b.dataset.move)});
+for(const id of ['search','groupFilter','statusFilter'])$(id).addEventListener(id==='search'?'input':'change',renderStock);
+$('historySearch').addEventListener('input',()=>{historyLimit=50;renderHistory()});$('moreHistory').onclick=()=>{historyLimit+=50;renderHistory()};
+for(const b of document.querySelectorAll('[data-close]'))b.addEventListener('click',()=>$(b.dataset.close).close());
+$('addProduct').onclick=()=>{$('addForm').reset();$('newQty').value=0;$('addError').textContent='';$('addDialog').showModal()};
+$('addForm').addEventListener('submit',async e=>{e.preventDefault();const r={group:$('newGroup').value,name:$('newName').value,qty:Number($('newQty').value)};$('addError').textContent='';try{
+ const out=await mutate(s=>{if(s.items.some(x=>norm(x.name)===norm(r.name)))fail('同じ商品名は登録できません');return insertRows(s,[r])});$('addDialog').close();$('search').value='';$('groupFilter').value='';$('statusFilter').value='all';renderStock();showToast(out.added+'商品を登録しました')
+ }catch(e){$('addError').textContent=e.message}});
+$('moveAmount').addEventListener('input',updateMovePreview);
+for(const [id,d] of [['moveMinus',-1],['movePlus',1]])$(id).onclick=()=>{const n=$('moveAmount');n.value=Math.max(Number(n.min),Math.min(Number(n.max),Number(n.value||0)+d));updateMovePreview()};
+$('moveForm').addEventListener('submit',async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;$('moveError').textContent='';try{if(!activeMove)fail('操作を開き直してください');const a={...activeMove},n=Number($('moveAmount').value),reason=$('moveReason').value,note=$('moveNote').value;
+ await mutate(s=>move(s,a.id,a.kind,n,reason,note,a.expectedQty));$('moveDialog').close();showToast(a.kind==='棚卸'?'棚卸確認を記録しました':a.kind+'を記録しました')
+ }catch(e){$('moveError').textContent=e.message}finally{submit.disabled=false}});
+$('openImport').onclick=()=>openImport();$('previewImport').onclick=previewImport;
+$('importText').addEventListener('input',()=>{importRows=null;$('applyImport').disabled=true;$('importPreview').hidden=true});
+$('importFile').addEventListener('change',async()=>{const f=$('importFile').files[0];if(!f)return;try{if(f.size>500000)fail('ファイルが大きすぎます');$('importText').value=await f.text();previewImport()}catch(e){$('importError').textContent=e.message}});
+$('importForm').addEventListener('submit',async e=>{e.preventDefault();if(!importRows)return;$('applyImport').disabled=true;try{const rows=parseCSV($('importText').value);const out=await mutate(s=>insertRows(s,rows));$('importDialog').close();setPage('stock');showToast(out.added+'種類を登録しました（'+out.skipped+'種類は登録済み）')}catch(e){$('importError').textContent=e.message;$('applyImport').disabled=false}});
+$('exportStock').onclick=()=>download('高額ボトル在庫_'+dayName()+'.csv',csv([['カテゴリ','商品名','在庫本数'],...state.items.map(x=>[spreadsheetText(x.group),spreadsheetText(x.name),x.qty])]),'text/csv;charset=utf-8');
+$('exportHistory').onclick=()=>download('高額ボトル在庫履歴_'+dayName()+'.csv',csv([['日時','カテゴリ','商品名','操作','変更前','変更後','理由','メモ'],...state.history.map(x=>[x.at,spreadsheetText(x.group),spreadsheetText(x.name),x.kind,x.before,x.after,spreadsheetText(x.reason),spreadsheetText(x.note)])]),'text/csv;charset=utf-8');
+$('exportAll').onclick=()=>download('高額ボトルバックアップ_'+dayName()+'.json',JSON.stringify(state,null,2),'application/json');
+$('restoreBackup').onclick=()=>{if(state.items.length||state.history.length)return showToast('既存データがある端末には上書きできません');$('backupFile').click()};
+$('backupFile').addEventListener('change',async()=>{const f=$('backupFile').files[0];if(!f)return;try{if(f.size>5000000)fail('ファイルが大きすぎます');const imported=validate(JSON.parse(await f.text()));if(!confirm(imported.items.length+'種類、履歴'+imported.history.length+'件をこの空の端末に復元しますか？'))return;await mutate(s=>{if(s.items.length||s.history.length)fail('既存データには上書きできません');s.items=imported.items;s.history=imported.history});showToast('バックアップを復元しました')}catch(e){showToast(e.message)}finally{$('backupFile').value=''}});
+window.addEventListener('storage',e=>{if(e.key===KEY){readState();render()}});window.addEventListener('pageshow',()=>{readState();render()});
+readState();render();
+// Optional private setup link: fragment content is handled exclusively on this
+// device; it is removed before rendering the import preview. No external I/O.
+if(location.hash.startsWith('#seed=')||location.hash.startsWith('#seedz=')){
+ const compressed=location.hash.startsWith('#seedz='),packed=location.hash.slice(compressed?7:6);
+ history.replaceState(null,'',location.pathname+location.search);
+ (async()=>{try{
+  const base=packed.replaceAll('-','+').replaceAll('_','/');let bytes=Uint8Array.from(atob(base),x=>x.charCodeAt(0));
+  if(compressed){if(!('DecompressionStream' in window))fail('CSVファイルから読み込んでください');bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+  if(bytes.length>500000)fail('初期在庫ファイルが大きすぎます');
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);openImport(text)
+ }catch(e){showToast('初期在庫リンクを読み込めませんでした。CSVファイルをご利用ください')}})();
+}
+</script>
+</body></html>
