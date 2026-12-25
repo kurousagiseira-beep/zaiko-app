@@ -62,7 +62,8 @@
              && d.revision == get(premiumItemPath(e.itemId)).data.revision + 1));
     }
     match /first_premium_items/{id} {
-      allow get, list: if premiumUser();
+      // 有効な個別スタッフは在庫の閲覧のみ。履歴・更新権限は変更しない。
+      allow get, list: if premiumUser() || privateAccount();
       allow create: if premiumAdmin() && id.matches('^[0-9a-f]{64}$')
         && premiumItemValid(request.resource.data) && premiumCreated(id,request.resource.data);
       allow update: if premiumUser() && premiumItemValid(request.resource.data)
