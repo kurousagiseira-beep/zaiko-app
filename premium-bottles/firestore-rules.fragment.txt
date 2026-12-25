@@ -1,0 +1,77 @@
+    // FIRST 高額ボトル専用（既存の match は変更しない）
+    function premiumAdmin() {
+      return request.auth != null && request.auth.token.email == "kurousagiseira@gmail.com";
+    }
+    function premiumUser() {
+      return premiumAdmin() || (request.auth != null && request.auth.token.email == "kurousagiseira+staff@gmail.com");
+    }
+    function premiumText(v, max) {
+      return v is string && v.size() > 0 && v.size() <= max;
+    }
+    function premiumQty(v) { return v is int && v >= 0 && v <= 9999; }
+    function premiumItemPath(id) { return /databases/$(database)/documents/first_premium_items/$(id); }
+    function premiumEventPath(id) { return /databases/$(database)/documents/first_premium_events/$(id); }
+    function premiumItemValid(d) {
+      return d.keys().hasOnly(['name','group','qty','verifiedAt','createdAt','updatedAt','revision','lastEventId'])
+        && premiumText(d.name,100) && premiumText(d.group,50) && premiumQty(d.qty)
+        && (d.verifiedAt == null || d.verifiedAt is timestamp)
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        && d.revision is int && d.revision >= 1
+        && premiumText(d.lastEventId,36) && d.lastEventId.size() == 36;
+    }
+    function premiumEventValid(e) {
+      return e.keys().hasOnly(['itemId','name','group','kind','before','after','reason','note','revision','actorUid','actorRole','operator','at'])
+        && premiumText(e.itemId,64) && e.itemId.size() == 64
+        && premiumText(e.name,100) && premiumText(e.group,50)
+        && e.kind in ['初期登録','入庫','出庫','棚卸']
+        && premiumQty(e.before) && premiumQty(e.after)
+        && premiumText(e.reason,60) && e.note is string && e.note.size() <= 200
+        && e.revision is int && e.revision >= 1
+        && e.actorUid == request.auth.uid
+        && e.actorRole == (premiumAdmin() ? '管理者' : 'スタッフ')
+        && premiumText(e.operator,40) && e.at == request.time;
+    }
+    function premiumLinked(e, id, d) {
+      return e.itemId == id && e.name == d.name && e.group == d.group
+        && e.after == d.qty && e.revision == d.revision && premiumEventValid(e);
+    }
+    function premiumMoveOk(e, old, next) {
+      return e.before == old.qty
+        && ((e.kind == '入庫' && next.qty > old.qty && next.verifiedAt == old.verifiedAt)
+         || (e.kind == '出庫' && next.qty < old.qty && next.verifiedAt == old.verifiedAt)
+         || (e.kind == '棚卸' && next.verifiedAt == request.time));
+    }
+    function premiumCreated(id, d) {
+      let e = getAfter(premiumEventPath(d.lastEventId)).data;
+      return premiumLinked(e,id,d) && e.kind == '初期登録' && e.before == 0
+        && d.revision == 1 && d.createdAt == request.time && d.verifiedAt == null;
+    }
+    function premiumUpdated(id, old, d) {
+      let e = getAfter(premiumEventPath(d.lastEventId)).data;
+      return premiumLinked(e,id,d) && premiumMoveOk(e,old,d)
+        && d.revision == old.revision + 1 && d.lastEventId != old.lastEventId
+        && d.name == old.name && d.group == old.group && d.createdAt == old.createdAt;
+    }
+    function premiumEventMatches(e, eid) {
+      let d = getAfter(premiumItemPath(e.itemId)).data;
+      return premiumLinked(e,e.itemId,d) && d.lastEventId == eid
+        && d.updatedAt == request.time
+        && (e.kind == '初期登録'
+          ? (premiumAdmin() && !exists(premiumItemPath(e.itemId)) && d.revision == 1 && e.before == 0)
+          : (exists(premiumItemPath(e.itemId)) && premiumMoveOk(e,get(premiumItemPath(e.itemId)).data,d)
+             && d.revision == get(premiumItemPath(e.itemId)).data.revision + 1));
+    }
+    match /first_premium_items/{id} {
+      allow get, list: if premiumUser();
+      allow create: if premiumAdmin() && id.matches('^[0-9a-f]{64}$')
+        && premiumItemValid(request.resource.data) && premiumCreated(id,request.resource.data);
+      allow update: if premiumUser() && premiumItemValid(request.resource.data)
+        && premiumUpdated(id,resource.data,request.resource.data);
+      allow delete: if false;
+    }
+    match /first_premium_events/{eid} {
+      allow get, list: if premiumUser();
+      allow create: if premiumUser() && eid.size() == 36
+        && premiumEventValid(request.resource.data) && premiumEventMatches(request.resource.data,eid);
+      allow update, delete: if false;
+    }
