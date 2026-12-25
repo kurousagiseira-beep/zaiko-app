@@ -202,15 +202,17 @@ window.addEventListener('storage',e=>{if(e.key===KEY){readState();render()}});wi
 readState();render();
 // Optional private setup link: fragment content is handled exclusively on this
 // device; it is removed before rendering the import preview. No external I/O.
-if(location.hash.startsWith('#seed=')||location.hash.startsWith('#seedz=')){
+function handlePrivateSeed(){
+ if(!location.hash.startsWith('#seed=')&&!location.hash.startsWith('#seedz='))return;
  const compressed=location.hash.startsWith('#seedz='),packed=location.hash.slice(compressed?7:6);
  history.replaceState(null,'',location.pathname+location.search);
  (async()=>{try{
   const base=packed.replaceAll('-','+').replaceAll('_','/');let bytes=Uint8Array.from(atob(base),x=>x.charCodeAt(0));
   if(compressed){if(!('DecompressionStream' in window))fail('CSVファイルから読み込んでください');bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
   if(bytes.length>500000)fail('初期在庫ファイルが大きすぎます');
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);openImport(text)
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);if($('importDialog').open)$('importDialog').close();openImport(text)
  }catch(e){showToast('初期在庫リンクを読み込めませんでした。CSVファイルをご利用ください')}})();
 }
+window.addEventListener('hashchange',handlePrivateSeed);handlePrivateSeed();
 </script>
 </body></html>
