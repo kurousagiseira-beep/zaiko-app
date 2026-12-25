@@ -43,6 +43,7 @@ dialog{width:min(94vw,460px);max-height:85dvh;padding:17px;overflow:auto;border:
 #importPreview{background:#141510;border-radius:10px;padding:11px;margin-top:12px;color:var(--gold-hi);white-space:pre-line;font-size:13px}#resultCount{margin:12px 4px 0;color:var(--sub);font-size:12px}
 @media(min-width:670px){.shell{padding-left:24px;padding-right:24px}.summary>div{padding:16px}.summary b{font-size:32px}.item{grid-template-columns:minmax(0,1fr) 76px minmax(0,240px);align-items:center}.item-actions{grid-column:3}.item-title{font-size:16px}.item-actions button{font-size:13px}}
 @media(max-width:355px){.shell{padding-left:9px;padding-right:9px}.summary>div{padding:10px 7px}.summary b{font-size:24px}.brand-title{font-size:20px}.item{padding:10px 9px}.item-title{font-size:14px}}
+.nav.reader-nav{grid-template-columns:1fr}.reader-item{grid-template-columns:minmax(0,1fr) auto}
 </style>
 </head>
 <body>
@@ -50,7 +51,7 @@ dialog{width:min(94vw,460px);max-height:85dvh;padding:17px;overflow:auto;border:
 <header><div><div class="brand">CLUB KISS · FIRST</div><h1 class="brand-title">高額ボトル在庫</h1></div><span class="mode" id="cloudStatus">認証確認中</span></header>
 <p class="notice" id="cloudMessage">Firebase認証を確認中です。</p>
 <section class="panel"><strong id="authStatus">ログイン状態を確認中…</strong>
-<form id="loginForm" hidden><label for="loginRole">ログイン区分</label><select id="loginRole"><option value="staff">スタッフ</option><option value="admin">管理者</option></select><label for="loginPassword">パスワード</label><input id="loginPassword" type="password" autocomplete="current-password" required><button id="loginBtn" class="primary" style="width:100%;margin-top:10px">ログイン</button></form>
+<form id="loginForm" hidden><label for="loginRole">ログイン区分</label><select id="loginRole"><option value="staff">スタッフ</option><option value="admin">管理者</option></select><label for="loginPassword">パスワード</label><input id="loginPassword" type="password" autocomplete="current-password" required><button id="loginBtn" class="primary" style="width:100%;margin-top:10px">ログイン</button><p style="margin-top:12px;font-size:13px;color:var(--sub)">個人アカウントのスタッフは<a style="color:var(--gold)" href="https://kurousagiseira-beep.github.io/club-kiss-last-order/">電子伝票</a>でログインしたまま、この在庫ページを開いてください。</p></form>
 <div id="operatorBox" hidden><label for="operator">操作担当者名（履歴用・自己申告）</label><input id="operator" maxlength="40" placeholder="担当者名" autocomplete="off"></div>
 <button id="logoutBtn" hidden style="margin-top:10px">ログアウト</button><button id="retrySync" hidden style="margin-top:10px">同期を再試行</button><button id="quickBackup" hidden style="margin-top:10px">旧端末のバックアップ</button>
 <a style="float:right;margin-top:16px;color:var(--gold)" href="https://kurousagiseira-beep.github.io/photo-select-app/portal.html">ポータルへ戻る</a></section>
@@ -70,7 +71,7 @@ dialog{width:min(94vw,460px);max-height:85dvh;padding:17px;overflow:auto;border:
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-auth.js";
-import { getFirestore, collection, doc, query, orderBy, onSnapshot, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-firestore.js";
+import { getFirestore, collection, doc, query, orderBy, onSnapshot, runTransaction, serverTimestamp, getDocFromServer } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-firestore.js";
 const firebaseConfig = {
     apiKey: "AIzaSyDrIO42RKi0oyjkXO-z3uH7eJcuLR8_Ils",
     authDomain: "zaiko-c706e.firebaseapp.com",
@@ -151,13 +152,14 @@ function showToast(s){$('toast').textContent=s;$('toast').hidden=false;clearTime
 const ITEMS='first_premium_items', EVENTS='first_premium_events';
 const ADMIN='kurousagiseira@gmail.com', STAFF='kurousagiseira+staff@gmail.com';
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
-let account=null, isAdmin=false, connected=false, itemReady=false, eventReady=false, subscriptions=[], authGeneration=0, seedText='', busy=false;
+let account=null, isAdmin=false, privateReader=false, readerProfileReady=false, readerModeReady=false, connected=false, itemReady=false, eventReady=false, subscriptions=[], authGeneration=0, seedText='', busy=false;
 const itemRef=id=>doc(db,ITEMS,id), eventRef=id=>doc(db,EVENTS,id);
 const safeError=e=>e?.code==='permission-denied'?'アクセス許可がありません。管理者にFirebaseの設定を確認してください。':e?.code==='unavailable'?'通信が切れました。再接続後に確認してください。':e?.message||'操作に失敗しました';
-const labelRole=()=>isAdmin?'管理者':'スタッフ';
+const labelRole=()=>isAdmin?'管理者':privateReader?'スタッフ（閲覧専用）':'スタッフ';
 const operator=()=>{const s=$('operator').value.trim();if(!str(s,40))fail('操作担当者名を入力してください');return s};
 function requireOnline(admin=false){
  if(!account||!connected||!navigator.onLine)fail('未同期のため操作を停止しています。接続を確認してください');
+ if(privateReader)fail('個別スタッフは閲覧専用です');
  if(admin&&!isAdmin)fail('管理者のみ初期登録・商品追加できます');
 }
 async function itemId(name){
@@ -207,26 +209,35 @@ async function cloudMove(a,amount,reason,note){
  });
 }
 function setConnection(){
- connected=!!account&&itemReady&&eventReady&&navigator.onLine;
+ connected=!!account&&itemReady&&eventReady&&(!privateReader||readerProfileReady&&readerModeReady)&&navigator.onLine;
  storageError=connected?'':'クラウドの接続を確認中です。同期完了まで操作できません。';
  $('cloudStatus').textContent=connected?'クラウド同期中':'未同期・操作停止';
  $('cloudApp').inert=!connected;
  // Only show real counts after both listeners provide a server-confirmed result.
  $('cloudApp').hidden=!connected;$('retrySync').hidden=!account||connected;
- $('cloudMessage').textContent=connected?'通常在庫・電子伝票・SECONDとは別管理です。':account?'同期完了までお待ちください。表示されない場合はFirebase設定をご確認ください。':'ログイン後に共有在庫を表示します。';
+ $('cloudMessage').textContent=connected?(privateReader?'スタッフ閲覧専用・最新の共有在庫です。':'通常在庫・電子伝票・SECONDとは別管理です。'):account?'同期完了までお待ちください。表示されない場合はFirebase設定をご確認ください。':'ログイン後に共有在庫を表示します。';
  if(!connected)for(const d of document.querySelectorAll('dialog[open]'))d.close();
  if(connected){render();if(seedText&&isAdmin&&!$('importDialog').open&&str($('operator').value,40)){const t=seedText;seedText='';openImport(t)}}
 }
 function removeListeners(){for(const stop of subscriptions)stop();subscriptions=[]}
-function failListen(e,g){if(g!==authGeneration)return;itemReady=eventReady=false;state=empty();setConnection();$('cloudMessage').textContent=safeError(e);}
+function failListen(e,g){if(g!==authGeneration)return;itemReady=eventReady=false;readerProfileReady=readerModeReady=false;state=empty();setConnection();$('cloudMessage').textContent=safeError(e);}
 function iso(v){return v?.toDate?.().toISOString()||null}
 function subscribe(){
- removeListeners();itemReady=eventReady=false;state=empty();setConnection();const g=++authGeneration;
+ removeListeners();itemReady=false;eventReady=privateReader;readerProfileReady=readerModeReady=false;state=empty();setConnection();const g=++authGeneration;
  subscriptions.push(onSnapshot(collection(db,ITEMS),{includeMetadataChanges:true},snap=>{
   if(g!==authGeneration)return;if(snap.metadata.hasPendingWrites)return;itemReady=!snap.metadata.fromCache;
   state.items=snap.docs.map(d=>{const x=d.data();return {...x,id:d.id,verifiedAt:iso(x.verifiedAt),createdAt:iso(x.createdAt),updatedAt:iso(x.updatedAt)}}).sort((a,b)=>a.group.localeCompare(b.group,'ja')||a.name.localeCompare(b.name,'ja'));
   setConnection();
  },e=>failListen(e,g)));
+ if(privateReader){
+  subscriptions.push(onSnapshot(doc(db,'club_kiss_staff_accounts',account.uid),{includeMetadataChanges:true},snap=>{
+   if(g!==authGeneration)return;readerProfileReady=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites&&snap.exists()&&snap.data().active===true;setConnection();
+  },e=>failListen(e,g)));
+  subscriptions.push(onSnapshot(doc(db,'club_kiss_config','receipt_private_v3'),{includeMetadataChanges:true},snap=>{
+   if(g!==authGeneration)return;readerModeReady=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites&&snap.exists()&&snap.data().enabled===true;setConnection();
+  },e=>failListen(e,g)));
+  return;
+ }
  subscriptions.push(onSnapshot(query(collection(db,EVENTS),orderBy('at','desc')),{includeMetadataChanges:true},snap=>{
   if(g!==authGeneration)return;if(snap.metadata.hasPendingWrites)return;eventReady=!snap.metadata.fromCache;
   state.history=snap.docs.map(d=>({...d.data(),id:d.id,at:iso(d.data().at)}));setConnection();
@@ -245,17 +256,32 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();const b=$('loginBtn');b.dis
 $('logoutBtn').onclick=async()=>{await signOut(auth);localStorage.setItem('kiss_global_logout_v1',String(Date.now()))};
 $('operator').addEventListener('change',()=>{try{sessionStorage.setItem('premium_operator', $('operator').value.trim())}catch{};if(connected&&seedText)setConnection()});
 try{$('operator').value=sessionStorage.getItem('premium_operator')||''}catch{}
-onAuthStateChanged(auth,user=>{
- ++authGeneration;removeListeners();account=user&&[ADMIN,STAFF].includes(user.email)?user:null;isAdmin=account?.email===ADMIN;
- state=empty();itemReady=eventReady=false;setConnection();
- $('authStatus').textContent=account?labelRole()+'：ログイン済み':user?'利用権限がありません。ログアウトしてください。':'ポータルと同じアカウントでログインしてください';
- $('loginForm').hidden=!!user;$('logoutBtn').hidden=!user;$('operatorBox').hidden=!account;$('addProduct').hidden=!isAdmin;$('openImport').hidden=!isAdmin;
- updateMigration();if(account)subscribe();
+onAuthStateChanged(auth,async user=>{
+ const authCheck=++authGeneration;removeListeners();account=null;isAdmin=privateReader=false;
+ readerProfileReady=readerModeReady=false;state=empty();itemReady=eventReady=false;setConnection();
+ $('authStatus').textContent=user?'アカウントの利用権限を確認中…':'ポータルと同じアカウントでログインしてください';
+ $('loginForm').hidden=!!user;$('logoutBtn').hidden=!user;$('operatorBox').hidden=true;$('addProduct').hidden=true;$('openImport').hidden=true;
+ updateMigration();
+ if(!user)return;
+ if([ADMIN,STAFF].includes(user.email)){account=user;isAdmin=user.email===ADMIN;}
+ else{
+  try{
+   const [profile,mode]=await Promise.all([getDocFromServer(doc(db,'club_kiss_staff_accounts',user.uid)),getDocFromServer(doc(db,'club_kiss_config','receipt_private_v3'))]);
+   if(authCheck!==authGeneration)return;
+   if(profile.exists()&&profile.data().active===true&&mode.exists()&&mode.data().enabled===true){account=user;privateReader=true;}
+  }catch(e){if(authCheck!==authGeneration)return;}
+ }
+ if(authCheck!==authGeneration)return;
+ $('authStatus').textContent=account?labelRole()+'：ログイン済み':'利用権限がありません。通常在庫の共通ログインまたは有効な電子伝票アカウントをご確認ください。';
+ $('operatorBox').hidden=!account||privateReader;$('addProduct').hidden=!isAdmin;$('openImport').hidden=!isAdmin;
+ for(const b of document.querySelectorAll('nav button'))b.hidden=privateReader&&b.dataset.page!=='stock';
+ document.querySelector('.nav').classList.toggle('reader-nav',privateReader);
+ setPage('stock');updateMigration();if(account)subscribe();
 });
-window.addEventListener('offline',()=>{itemReady=eventReady=false;setConnection()});
+window.addEventListener('offline',()=>{itemReady=eventReady=false;readerProfileReady=readerModeReady=false;setConnection()});
 window.addEventListener('online',()=>{if(account)subscribe()});
 window.addEventListener('storage',e=>{if(e.key==='kiss_global_logout_v1'&&e.newValue)location.reload()});
-function setPage(p){page=p;for(const b of document.querySelectorAll('nav button')){const a=b.dataset.page===p;b.classList.toggle('active',a);b.setAttribute('aria-pressed',String(a))}
+function setPage(p){if(privateReader)p='stock';page=p;for(const b of document.querySelectorAll('nav button')){const a=b.dataset.page===p;b.classList.toggle('active',a);b.setAttribute('aria-pressed',String(a))}
  for(const v of ['stock','history','settings'])$(v+'Page').hidden=v!==p;
  if(p==='history'){historyLimit=50;renderHistory()}window.scrollTo({top:0,behavior:'instant'});
 }
@@ -272,7 +298,7 @@ function renderStock(){
  $('resultCount').textContent=items.length+'種類を表示';
  if(!state.items.length){$('stockList').innerHTML='<div class="blank"><strong>高額ボトルの初期登録</strong>'+(isAdmin?'初期在庫CSVを読み込み、棚卸で現物の本数を確認してください。<br><button id="emptyImport" class="primary">初期在庫を読み込む</button><br>旧端末から移行する場合は「管理」へ。':'管理者による初期登録をお待ちください。')+'</div>';return}
  if(!items.length){$('stockList').innerHTML='<div class="blank">該当する商品がありません</div>';return}
- const groups=[...new Set(items.map(x=>x.group))];$('stockList').innerHTML=groups.map(g=>{const rows=items.filter(x=>x.group===g);return '<div class="section-heading"><h3>'+esc(g)+'</h3><small>'+rows.length+'種 ／ '+rows.reduce((a,x)=>a+x.qty,0)+'本</small></div>'+rows.map((x,i)=>'<article class="item '+(i===0?'group-top ':'')+(i===rows.length-1?'group-bottom':'')+'"><div><div class="item-title">'+esc(x.name)+'</div><div class="item-meta"><span class="status '+(x.verifiedAt?'ok':'')+'">'+(x.verifiedAt?'棚卸済':'未確認')+'</span>'+(x.qty===0?'<span class="status zero">在庫なし</span>':'')+(x.verifiedAt?'<span>'+esc(dateLabel(x.verifiedAt))+'</span>':'')+'</div></div><div class="item-qty '+(x.qty===0?'zero':'')+'"><strong>'+x.qty+'</strong><small>本</small></div><div class="item-actions"><button class="positive" data-move="入庫" data-id="'+esc(x.id)+'">＋ 入庫</button><button class="negative" data-move="出庫" data-id="'+esc(x.id)+'" '+(x.qty===0?'disabled':'')+'>− 出庫</button><button data-move="棚卸" data-id="'+esc(x.id)+'">✓ 棚卸</button></div></article>').join('')}).join('');
+ const groups=[...new Set(items.map(x=>x.group))];$('stockList').innerHTML=groups.map(g=>{const rows=items.filter(x=>x.group===g);return '<div class="section-heading"><h3>'+esc(g)+'</h3><small>'+rows.length+'種 ／ '+rows.reduce((a,x)=>a+x.qty,0)+'本</small></div>'+rows.map((x,i)=>'<article class="item '+(privateReader?'reader-item ':'')+(i===0?'group-top ':'')+(i===rows.length-1?'group-bottom':'')+'"><div><div class="item-title">'+esc(x.name)+'</div><div class="item-meta"><span class="status '+(x.verifiedAt?'ok':'')+'">'+(x.verifiedAt?'棚卸済':'未確認')+'</span>'+(x.qty===0?'<span class="status zero">在庫なし</span>':'')+(x.verifiedAt?'<span>'+esc(dateLabel(x.verifiedAt))+'</span>':'')+'</div></div><div class="item-qty '+(x.qty===0?'zero':'')+'"><strong>'+x.qty+'</strong><small>本</small></div>'+(privateReader?'':'<div class="item-actions"><button class="positive" data-move="入庫" data-id="'+esc(x.id)+'">＋ 入庫</button><button class="negative" data-move="出庫" data-id="'+esc(x.id)+'" '+(x.qty===0?'disabled':'')+'>− 出庫</button><button data-move="棚卸" data-id="'+esc(x.id)+'">✓ 棚卸</button></div>')+'</article>').join('')}).join('');
 }
 function renderHistory(){
  const q=norm($('historySearch').value),rows=state.history.filter(x=>!q||norm([x.name,x.kind,x.reason,x.note,x.operator,x.actorRole].join('')).includes(q));
@@ -280,7 +306,7 @@ function renderHistory(){
  $('historyList').innerHTML=rows.length?rows.slice(0,historyLimit).map(h=>{const d=h.after-h.before;return '<article class="log"><div><strong>'+esc(h.name)+'</strong><br><small>'+esc(h.kind)+' · '+esc(dateLabel(h.at))+' · '+esc(h.operator||'')+'（'+esc(h.actorRole||'')+'）'+'</small></div><div><div class="amount '+(d>0?'add':d<0?'sub':'')+'">'+(d>0?'+':'')+d+'本</div><small>'+h.before+' → '+h.after+'本</small></div><small class="meta">'+esc(h.reason)+(h.note?' ／ '+esc(h.note):'')+'</small></article>'}).join(''):'<p class="blank">まだ履歴はありません</p>';
 }
 function openMove(id,kind){
- try{operator()}catch(e){showToast(e.message);$('operator').focus();return}readState();if(storageError)return showToast(storageError);
+ if(privateReader)return;try{operator()}catch(e){showToast(e.message);$('operator').focus();return}readState();if(storageError)return showToast(storageError);
  const x=state.items.find(y=>y.id===id);if(!x)return showToast('商品が見つかりません');
  activeMove={id,kind,expectedQty:x.qty,expectedRevision:x.revision};$('moveTitle').textContent=kind==='棚卸'?'棚卸・実数確認':kind+'登録';$('moveProduct').textContent=x.name;$('moveBefore').textContent=x.qty+'本';$('amountLabel').textContent=kind==='棚卸'?'現物の本数（本）':'数量（本）';
  const n=$('moveAmount');n.min=kind==='棚卸'?'0':'1';n.max=kind==='出庫'?String(x.qty):String(MAX);n.value=kind==='棚卸'?x.qty:1;
